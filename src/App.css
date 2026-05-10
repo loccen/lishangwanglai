@@ -93,7 +93,8 @@
 .panel--search {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 7.6rem - env(safe-area-inset-bottom));
+  min-height: 0;
+  height: calc(100dvh - 7.6rem - env(safe-area-inset-bottom));
   overflow: hidden;
 }
 
@@ -234,6 +235,9 @@
   min-height: 0;
   overflow: auto;
   padding-right: 0.2rem;
+  padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .result-card {
@@ -412,6 +416,7 @@
 .directory-shell--merged {
   flex: 1 1 auto;
   min-height: 0;
+  align-items: stretch;
 }
 
 .directory-list {
@@ -423,6 +428,10 @@
 .directory-shell--merged .directory-list {
   height: 100%;
   max-height: none;
+  min-height: 0;
+  padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .directory-section + .directory-section {
@@ -502,6 +511,17 @@
   align-content: start;
   position: sticky;
   top: 0;
+}
+
+.directory-shell--merged .directory-index {
+  position: relative;
+  top: auto;
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
 }
 
 .directory-index__letter {
@@ -610,7 +630,7 @@
   }
 
   .panel--search {
-    height: calc(100vh - 7.2rem - env(safe-area-inset-bottom));
+    height: calc(100dvh - 7.2rem - env(safe-area-inset-bottom));
   }
 
   .result-card__top,
@@ -638,7 +658,7 @@
   }
 
   .panel--search {
-    height: calc(100vh - 6.9rem - env(safe-area-inset-bottom));
+    height: calc(100dvh - 6.9rem - env(safe-area-inset-bottom));
   }
 
   .view-tab {
