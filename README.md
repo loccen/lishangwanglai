@@ -31,6 +31,11 @@ npm run test
 npm run build
 ```
 
+## GitHub Pages
+
+- 推送到 `main` 后，会由 `.github/workflows/deploy-pages.yml` 自动发布到 `https://loccen.github.io/lishangwanglai/`
+- 如需本地按 Pages 子路径检查构建结果，可先执行 `PAGES_BASE_PATH=/lishangwanglai/ npm run build`，再执行 `npm run preview`
+
 ## 数据约束
 
 - `礼金簿.json` 只作为本地导入样本，不会被打进 `public/` 或 `dist/`
