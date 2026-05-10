@@ -4,8 +4,6 @@ import './App.css'
 import { downloadJsonFile } from './lib/download'
 import { buildDirectorySections, directoryLetters, type DirectoryLetter } from './lib/directory'
 import {
-  createGiftRecord,
-  deleteGiftRecord,
   exportGiftBook,
   getGiftBookSnapshot,
   replaceGiftBookFromLegacy,
@@ -16,7 +14,8 @@ import { getMatchReasonLabel, searchGiftRecords } from './lib/search'
 import type { LegacyPagedGiftBook, GiftRecord } from './types'
 
 type FeedbackTone = 'neutral' | 'success' | 'error'
-type ViewMode = 'search' | 'directory' | 'manage'
+type ViewMode = 'search' | 'manage'
+type ManagePageMode = 'landing' | 'detail'
 
 interface FeedbackMessage {
   tone: FeedbackTone
@@ -27,14 +26,12 @@ interface RecordFormState {
   name: string
   amount: string
   note: string
-  reviewPending: boolean
 }
 
 const emptyForm = (): RecordFormState => ({
   name: '',
   amount: '',
   note: '',
-  reviewPending: false,
 })
 
 function formatAmount(amount: number | null): string {
@@ -79,7 +76,6 @@ function recordToForm(record: GiftRecord): RecordFormState {
     name: record.name,
     amount: record.amount === null ? '' : String(record.amount),
     note: record.note,
-    reviewPending: record.reviewPending,
   }
 }
 
@@ -93,42 +89,29 @@ function App() {
   const [importedAt, setImportedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeView, setActiveView] = useState<ViewMode>('search')
+  const [managePageMode, setManagePageMode] = useState<ManagePageMode>('landing')
+  const [managePageFilter, setManagePageFilter] = useState<'all' | number>('all')
   const [query, setQuery] = useState('')
   const [onlyPending, setOnlyPending] = useState(false)
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
-  const [manageOpen, setManageOpen] = useState(false)
-  const [manageFilter, setManageFilter] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [editForm, setEditForm] = useState<RecordFormState>(emptyForm)
-  const [createForm, setCreateForm] = useState<RecordFormState>(emptyForm)
-  const [createPage, setCreatePage] = useState(1)
+  const [searchEditId, setSearchEditId] = useState<string | null>(null)
+  const [searchEditForm, setSearchEditForm] = useState<RecordFormState>(emptyForm)
+  const [manageEditId, setManageEditId] = useState<string | null>(null)
+  const [manageEditForm, setManageEditForm] = useState<RecordFormState>(emptyForm)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const directoryListRef = useRef<HTMLDivElement | null>(null)
   const directorySectionRefs = useRef<Partial<Record<DirectoryLetter, HTMLDivElement | null>>>({})
   const deferredQuery = useDeferredValue(query)
 
-  const applySnapshot = (snapshot: GiftBookSnapshot, preferredSelectedId?: string | null) => {
-    const preferredRecord = preferredSelectedId
-      ? snapshot.records.find((record) => record.id === preferredSelectedId)
-      : undefined
-    const currentRecord = selectedId
-      ? snapshot.records.find((record) => record.id === selectedId)
-      : undefined
-    const nextSelected = preferredRecord || currentRecord || snapshot.records[0] || null
-
+  const applySnapshot = (snapshot: GiftBookSnapshot) => {
     setRecords(snapshot.records)
     setPageNumbers(snapshot.pageNumbers)
     setImportedAt(snapshot.importedAt)
-    setSelectedId(nextSelected?.id ?? null)
-    setEditForm(nextSelected ? recordToForm(nextSelected) : emptyForm())
   }
 
-  const reloadSnapshot = async (
-    nextFeedback?: FeedbackMessage,
-    preferredSelectedId?: string | null,
-  ) => {
+  const reloadSnapshot = async (nextFeedback?: FeedbackMessage) => {
     const snapshot = await getGiftBookSnapshot()
-    applySnapshot(snapshot, preferredSelectedId)
+    applySnapshot(snapshot)
     setLoading(false)
     if (nextFeedback) {
       setFeedback(nextFeedback)
@@ -142,12 +125,7 @@ function App() {
         if (!active) {
           return
         }
-        const nextSelected = snapshot.records[0] ?? null
-        setRecords(snapshot.records)
-        setPageNumbers(snapshot.pageNumbers)
-        setImportedAt(snapshot.importedAt)
-        setSelectedId(nextSelected?.id ?? null)
-        setEditForm(nextSelected ? recordToForm(nextSelected) : emptyForm())
+        applySnapshot(snapshot)
       })
       .finally(() => {
         if (active) {
@@ -161,19 +139,31 @@ function App() {
   }, [])
 
   const pendingCount = records.filter((record) => record.reviewPending).length
+  const hasPendingRecords = pendingCount > 0
   const totalAmount = summarizeTotalAmount(records)
-  const hasSearchQuery = deferredQuery.trim().length > 0
-  const showSearchResults = hasSearchQuery || onlyPending
-  const searchResults = showSearchResults ? searchGiftRecords(records, deferredQuery, onlyPending) : []
-  const directorySections = buildDirectorySections(records, onlyPending)
-  const directoryLettersAvailable = new Set(directorySections.map((section) => section.letter))
-  const managementResults = manageFilter
-    ? searchGiftRecords(records, manageFilter, false).map((hit) => hit.record)
-    : records
-  const selectedRecord = selectedId ? records.find((record) => record.id === selectedId) ?? null : null
-  const pageOptions = pageNumbers.length ? pageNumbers : [1]
-  const effectiveCreatePage = pageOptions.includes(createPage) ? createPage : (pageOptions[0] ?? 1)
   const emptyState = !loading && records.length === 0
+  const showPendingToggle = hasPendingRecords && !emptyState
+  const showSearchResults = deferredQuery.trim().length > 0 || onlyPending
+  const effectiveOnlyPending = showPendingToggle && onlyPending
+  const searchResults = showSearchResults ? searchGiftRecords(records, deferredQuery, effectiveOnlyPending) : []
+  const directorySections = buildDirectorySections(records, effectiveOnlyPending)
+  const directoryLettersAvailable = new Set(directorySections.map((section) => section.letter))
+  const manageVisibleRecords = records.filter((record) => {
+    if (managePageFilter === 'all') {
+      return true
+    }
+    return record.sourcePage === managePageFilter
+  })
+  const managePageFilterValue = managePageFilter === 'all' ? 'all' : String(managePageFilter)
+  const searchEditingRecord = searchEditId ? records.find((record) => record.id === searchEditId) ?? null : null
+  const manageEditingRecord = manageEditId ? records.find((record) => record.id === manageEditId) ?? null : null
+
+  const clearInlineEditors = () => {
+    setSearchEditId(null)
+    setSearchEditForm(emptyForm())
+    setManageEditId(null)
+    setManageEditForm(emptyForm())
+  }
 
   const handleImportClick = () => {
     importInputRef.current?.click()
@@ -195,11 +185,11 @@ function App() {
       const snapshot = await replaceGiftBookFromLegacy(parsed)
       applySnapshot(snapshot)
       setLoading(false)
-      setManageOpen(false)
+      clearInlineEditors()
+      setManagePageMode('landing')
+      setManagePageFilter('all')
       setQuery('')
       setOnlyPending(false)
-      setCreatePage(snapshot.pageNumbers[0] ?? 1)
-      setCreateForm(emptyForm())
       setFeedback({
         tone: 'success',
         text: `已导入 ${snapshot.records.length} 条记录，现在可以查询和浏览名单。`,
@@ -230,60 +220,60 @@ function App() {
     })
   }
 
-  const handleCreateRecord = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const persistRecord = async (
+    record: GiftRecord,
+    form: RecordFormState,
+    reviewPending: boolean,
+    successText: string,
+  ) => {
+    const name = form.name.trim()
+    if (!name) {
+      throw new Error('姓名不能为空')
+    }
+
+    await updateGiftRecord(record.id, {
+      name,
+      amount: normalizeAmountInput(form.amount),
+      note: form.note,
+      reviewPending,
+    })
+    await reloadSnapshot({
+      tone: 'success',
+      text: successText,
+    })
+  }
+
+  const handleSearchConfirm = async (record: GiftRecord) => {
     try {
-      const name = createForm.name.trim()
-      if (!name) {
-        throw new Error('姓名不能为空')
+      await persistRecord(record, recordToForm(record), false, `已确认“${record.name}”。`)
+      if (searchEditId === record.id) {
+        setSearchEditId(null)
+        setSearchEditForm(emptyForm())
       }
-      const created = await createGiftRecord(effectiveCreatePage, {
-        name,
-        amount: normalizeAmountInput(createForm.amount),
-        note: createForm.note,
-        reviewPending: createForm.reviewPending,
-      })
-      await reloadSnapshot(
-        {
-          tone: 'success',
-          text: `已在第 ${effectiveCreatePage} 页末尾新增记录。`,
-        },
-        created.id,
-      )
-      setCreateForm(emptyForm())
-      setCreatePage(effectiveCreatePage)
     } catch (error) {
-      const message = error instanceof Error ? error.message : '新增失败'
+      const message = error instanceof Error ? error.message : '确认失败'
       setFeedback({
         tone: 'error',
-        text: `新增失败：${message}`,
+        text: `确认失败：${message}`,
       })
     }
   }
 
-  const handleSaveRecord = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSearchEditStart = (record: GiftRecord) => {
+    setSearchEditId(record.id)
+    setSearchEditForm(recordToForm(record))
+  }
+
+  const handleSearchEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!selectedRecord) {
+    if (!searchEditingRecord) {
       return
     }
     try {
-      const name = editForm.name.trim()
-      if (!name) {
-        throw new Error('姓名不能为空')
-      }
-      await updateGiftRecord(selectedRecord.id, {
-        name,
-        amount: normalizeAmountInput(editForm.amount),
-        note: editForm.note,
-        reviewPending: editForm.reviewPending,
-      })
-      await reloadSnapshot(
-        {
-          tone: 'success',
-          text: `已保存“${name}”的修改。`,
-        },
-        selectedRecord.id,
-      )
+      const nextName = searchEditForm.name.trim()
+      await persistRecord(searchEditingRecord, searchEditForm, false, `已确认并保存“${nextName}”。`)
+      setSearchEditId(null)
+      setSearchEditForm(emptyForm())
     } catch (error) {
       const message = error instanceof Error ? error.message : '保存失败'
       setFeedback({
@@ -293,27 +283,74 @@ function App() {
     }
   }
 
-  const handleDeleteRecord = async () => {
-    if (!selectedRecord) {
-      return
-    }
-    const confirmed = window.confirm(
-      `确定删除“${selectedRecord.name}（第 ${selectedRecord.sourcePage} 页，第 ${selectedRecord.sourceIndex} 条）”吗？删除后刷新也不会恢复。`,
-    )
-    if (!confirmed) {
-      return
-    }
-    await deleteGiftRecord(selectedRecord.id)
-    await reloadSnapshot({
-      tone: 'success',
-      text: `已删除“${selectedRecord.name}”。`,
-    })
+  const handleManageOpenDetail = (pageFilter: 'all' | number = 'all') => {
+    setManagePageMode('detail')
+    setManagePageFilter(pageFilter)
+    setManageEditId(null)
+    setManageEditForm(emptyForm())
   }
 
-  const openManagerForRecord = (record: GiftRecord) => {
-    setSelectedId(record.id)
-    setEditForm(recordToForm(record))
-    setManageOpen(true)
+  const handleManageBack = () => {
+    setManagePageMode('landing')
+    setManagePageFilter('all')
+    setManageEditId(null)
+    setManageEditForm(emptyForm())
+  }
+
+  const handleManageMarkPending = async (record: GiftRecord) => {
+    try {
+      await persistRecord(record, recordToForm(record), true, `已把“${record.name}”标记为待核实。`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '保存失败'
+      setFeedback({
+        tone: 'error',
+        text: `保存失败：${message}`,
+      })
+    }
+  }
+
+  const handleManageConfirm = async (record: GiftRecord) => {
+    try {
+      await persistRecord(record, recordToForm(record), false, `已确认“${record.name}”。`)
+      if (manageEditId === record.id) {
+        setManageEditId(null)
+        setManageEditForm(emptyForm())
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '确认失败'
+      setFeedback({
+        tone: 'error',
+        text: `确认失败：${message}`,
+      })
+    }
+  }
+
+  const handleManageEditStart = (record: GiftRecord) => {
+    setManageEditId(record.id)
+    setManageEditForm(recordToForm(record))
+  }
+
+  const handleManageEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!manageEditingRecord) {
+      return
+    }
+    try {
+      const nextName = manageEditForm.name.trim()
+      const nextPending = false
+      const successText = manageEditingRecord.reviewPending
+        ? `已确认并保存“${nextName}”。`
+        : `已保存“${nextName}”的修改。`
+      await persistRecord(manageEditingRecord, manageEditForm, nextPending, successText)
+      setManageEditId(null)
+      setManageEditForm(emptyForm())
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '保存失败'
+      setFeedback({
+        tone: 'error',
+        text: `保存失败：${message}`,
+      })
+    }
   }
 
   const scrollToDirectoryLetter = (letter: DirectoryLetter) => {
@@ -363,14 +400,16 @@ function App() {
                 />
               </label>
 
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={onlyPending}
-                  onChange={(event) => setOnlyPending(event.target.checked)}
-                />
-                <span>只看待核实</span>
-              </label>
+              {showPendingToggle ? (
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={onlyPending}
+                    onChange={(event) => setOnlyPending(event.target.checked)}
+                  />
+                  <span>只看待核实</span>
+                </label>
+              ) : null}
             </div>
 
             {loading ? <div className="placeholder-card">正在读取本机礼簿…</div> : null}
@@ -385,18 +424,11 @@ function App() {
               </div>
             ) : null}
 
-            {!loading && !emptyState && !showSearchResults ? (
-              <div className="empty-card empty-card--compact">
-                <h3>开始查询</h3>
-                <p>输入姓名、拼音或备注开始查找；要按字母浏览完整名单，请切到“名单”。</p>
-              </div>
-            ) : null}
-
-            {!loading && !emptyState && showSearchResults ? (
+            {!loading && !emptyState && deferredQuery.trim().length > 0 ? (
               <>
                 <div className="result-meta">
                   <span>当前命中 {searchResults.length} 条</span>
-                  <span>{onlyPending ? '当前只显示待核实记录' : '按查询结果显示'}</span>
+                  <span>{effectiveOnlyPending ? '当前只显示待核实记录' : '按查询结果显示'}</span>
                 </div>
 
                 {searchResults.length === 0 ? (
@@ -422,124 +454,232 @@ function App() {
                             ) : null}
                           </div>
                         </div>
-                        <p className="result-card__note">{record.note || '暂无备注'}</p>
-                        <div className="result-card__meta">
-                          <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => openManagerForRecord(record)}
-                          >
-                            去管理里修改
-                          </button>
-                        </div>
+
+                        {record.reviewPending && searchEditId === record.id ? (
+                          <form className="inline-editor" onSubmit={handleSearchEditSubmit}>
+                            <label className="field">
+                              <span>姓名</span>
+                              <input
+                                type="text"
+                                value={searchEditForm.name}
+                                onChange={(event) =>
+                                  setSearchEditForm((current) => ({ ...current, name: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <label className="field">
+                              <span>金额</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={searchEditForm.amount}
+                                onChange={(event) =>
+                                  setSearchEditForm((current) => ({ ...current, amount: event.target.value }))
+                                }
+                                placeholder="留空表示待补记"
+                              />
+                            </label>
+                            <label className="field">
+                              <span>备注</span>
+                              <textarea
+                                rows={3}
+                                value={searchEditForm.note}
+                                onChange={(event) =>
+                                  setSearchEditForm((current) => ({ ...current, note: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <div className="record-actions">
+                              <button type="submit" className="button button--primary">
+                                确认保存
+                              </button>
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => {
+                                  setSearchEditId(null)
+                                  setSearchEditForm(emptyForm())
+                                }}
+                              >
+                                取消
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <p className="result-card__note">{record.note || '暂无备注'}</p>
+                            <div className="result-card__meta">
+                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
+                            </div>
+                            {record.reviewPending ? (
+                              <div className="record-actions">
+                                <button
+                                  type="button"
+                                  className="button"
+                                  onClick={() => handleSearchEditStart(record)}
+                                >
+                                  编辑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button button--primary"
+                                  onClick={() => void handleSearchConfirm(record)}
+                                >
+                                  确认
+                                </button>
+                              </div>
+                            ) : null}
+                          </>
+                        )}
                       </article>
                     ))}
                   </div>
                 )}
               </>
             ) : null}
-          </section>
-        ) : null}
 
-        {activeView === 'directory' ? (
-          <section
-            id="panel-directory"
-            className="panel"
-            role="tabpanel"
-            aria-labelledby="tab-directory"
-          >
-            <div className="panel__header">
-              <div>
-                <h2>名单</h2>
-                <p>按姓名拼音首字母排序，右侧字母可以直接跳转。</p>
-              </div>
-            </div>
-
-            {!emptyState ? (
-              <div className="list-toolbar">
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={onlyPending}
-                    onChange={(event) => setOnlyPending(event.target.checked)}
-                  />
-                  <span>只看待核实</span>
-                </label>
-              </div>
-            ) : null}
-
-            {loading ? <div className="placeholder-card">正在整理名单…</div> : null}
-
-            {emptyState ? (
-              <div className="empty-card">
-                <h3>名单还没生成</h3>
-                <p>先去“管理”页导入 JSON，导入后这里会按字母展示全部名单。</p>
-                <button type="button" className="button" onClick={() => setActiveView('manage')}>
-                  去管理页
-                </button>
-              </div>
-            ) : null}
-
-            {!loading && !emptyState && directorySections.length === 0 ? (
-              <div className="empty-card empty-card--compact">
-                <h3>当前没有待核实记录</h3>
-                <p>把“只看待核实”关掉，就能继续按字母浏览全部名单。</p>
-              </div>
-            ) : null}
-
-            {!loading && !emptyState && directorySections.length > 0 ? (
-              <div className="directory-shell">
-                <div ref={directoryListRef} className="directory-list">
-                  {directorySections.map((section) => (
-                    <div
-                      key={section.letter}
-                      ref={(node) => {
-                        directorySectionRefs.current[section.letter] = node
-                      }}
-                      className="directory-section"
-                    >
-                      <h3 className="directory-section__title">{section.letter}</h3>
-                      <div className="directory-section__items">
-                        {section.records.map((record) => (
-                          <button
-                            key={record.id}
-                            type="button"
-                            className="directory-item"
-                            onClick={() => openManagerForRecord(record)}
-                          >
-                            <div className="directory-item__main">
-                              <strong>{record.name}</strong>
-                              <span>{record.note || '暂无备注'}</span>
-                            </div>
-                            <div className="directory-item__side">
-                              <span>{formatAmount(record.amount)}</span>
-                              <small>
-                                第 {record.sourcePage} 页，第 {record.sourceIndex} 条
-                              </small>
-                              {record.reviewPending ? <em>待核实</em> : null}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+            {!loading && !emptyState && deferredQuery.trim().length === 0 ? (
+              directorySections.length === 0 ? (
+                <div className="empty-card empty-card--compact">
+                  <h3>当前没有待核实记录</h3>
+                  <p>待核实都处理完了，现在会直接恢复完整名单。</p>
+                </div>
+              ) : (
+                <>
+                  {effectiveOnlyPending ? (
+                    <div className="result-meta">
+                      <span>当前显示 {pendingCount} 条待核实记录</span>
                     </div>
-                  ))}
-                </div>
+                  ) : null}
 
-                <div className="directory-index" aria-label="字母索引">
-                  {directoryLetters.map((letter) => (
-                    <button
-                      key={letter}
-                      type="button"
-                      className="directory-index__letter"
-                      disabled={!directoryLettersAvailable.has(letter)}
-                      onClick={() => scrollToDirectoryLetter(letter)}
-                    >
-                      {letter}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  <div className="directory-shell directory-shell--merged">
+                    <div ref={directoryListRef} className="directory-list">
+                      {directorySections.map((section) => (
+                        <div
+                          key={section.letter}
+                          ref={(node) => {
+                            directorySectionRefs.current[section.letter] = node
+                          }}
+                          className="directory-section"
+                        >
+                          <h3 className="directory-section__title">{section.letter}</h3>
+                          <div className="directory-section__items">
+                            {section.records.map((record) => (
+                              <article key={record.id} className="directory-item">
+                                <div className="directory-item__top">
+                                  <div className="directory-item__main">
+                                    <strong>{record.name}</strong>
+                                    <span>{record.note || '暂无备注'}</span>
+                                  </div>
+                                  <div className="directory-item__side">
+                                    <span>{formatAmount(record.amount)}</span>
+                                    <small>
+                                      第 {record.sourcePage} 页，第 {record.sourceIndex} 条
+                                    </small>
+                                    {record.reviewPending ? <em>待核实</em> : null}
+                                  </div>
+                                </div>
+
+                                {effectiveOnlyPending && record.reviewPending && searchEditId === record.id ? (
+                                  <form className="inline-editor" onSubmit={handleSearchEditSubmit}>
+                                    <label className="field">
+                                      <span>姓名</span>
+                                      <input
+                                        type="text"
+                                        value={searchEditForm.name}
+                                        onChange={(event) =>
+                                          setSearchEditForm((current) => ({
+                                            ...current,
+                                            name: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </label>
+                                    <label className="field">
+                                      <span>金额</span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={searchEditForm.amount}
+                                        onChange={(event) =>
+                                          setSearchEditForm((current) => ({
+                                            ...current,
+                                            amount: event.target.value,
+                                          }))
+                                        }
+                                        placeholder="留空表示待补记"
+                                      />
+                                    </label>
+                                    <label className="field">
+                                      <span>备注</span>
+                                      <textarea
+                                        rows={3}
+                                        value={searchEditForm.note}
+                                        onChange={(event) =>
+                                          setSearchEditForm((current) => ({
+                                            ...current,
+                                            note: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </label>
+                                    <div className="record-actions">
+                                      <button type="submit" className="button button--primary">
+                                        确认保存
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="button"
+                                        onClick={() => {
+                                          setSearchEditId(null)
+                                          setSearchEditForm(emptyForm())
+                                        }}
+                                      >
+                                        取消
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : effectiveOnlyPending && record.reviewPending ? (
+                                  <div className="record-actions">
+                                    <button
+                                      type="button"
+                                      className="button"
+                                      onClick={() => handleSearchEditStart(record)}
+                                    >
+                                      编辑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="button button--primary"
+                                      onClick={() => void handleSearchConfirm(record)}
+                                    >
+                                      确认
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </article>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="directory-index" aria-label="字母索引">
+                      {directoryLetters.map((letter) => (
+                        <button
+                          key={letter}
+                          type="button"
+                          className="directory-index__letter"
+                          disabled={!directoryLettersAvailable.has(letter)}
+                          onClick={() => scrollToDirectoryLetter(letter)}
+                        >
+                          {letter}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )
             ) : null}
           </section>
         ) : null}
@@ -551,61 +691,218 @@ function App() {
             role="tabpanel"
             aria-labelledby="tab-manage"
           >
-            <div className="panel__header">
-              <div>
-                <h2>管理</h2>
-                <p>导入 JSON、修正待核实姓名、导出最终礼簿，都放在这里。</p>
-              </div>
-            </div>
-
-            {loading ? <div className="placeholder-card">正在读取本机数据…</div> : null}
-
-            {!loading ? (
-              <div className="tool-grid">
-                <article className="tool-card tool-card--primary">
-                  <h3>{records.length > 0 ? '重新导入礼簿' : '导入礼簿'}</h3>
-                  <p>
-                    {records.length > 0
-                      ? '重新导入会覆盖当前设备已有数据，请确认手里的 JSON 已经是最新版本。'
-                      : '首次使用先导入礼金簿 JSON，导入后就可以在首页直接查询。'}
-                  </p>
-                  <button type="button" className="button button--primary" onClick={handleImportClick}>
-                    {records.length > 0 ? '重新导入' : '现在导入'}
-                  </button>
-                </article>
-
-                <article className="tool-card">
-                  <h3>数据管理</h3>
-                  <p>新增、修改、删除、批量检查待核实条目，以及导出最终 JSON，都在管理面板。</p>
-                  <button type="button" className="button" onClick={() => setManageOpen(true)}>
-                    打开数据管理
-                  </button>
-                </article>
-
-                <article className="tool-card tool-card--stats">
-                  <h3>当前数据</h3>
-                  <div className="tool-stats">
-                    <div>
-                      <strong>{records.length}</strong>
-                      <span>记录</span>
-                    </div>
-                    <div>
-                      <strong>{pendingCount}</strong>
-                      <span>待核实</span>
-                    </div>
-                    <div>
-                      <strong>{pageNumbers.length}</strong>
-                      <span>页数</span>
-                    </div>
-                    <div>
-                      <strong>{formatAmount(totalAmount)}</strong>
-                      <span>金额合计</span>
-                    </div>
+            {managePageMode === 'landing' ? (
+              <>
+                <div className="panel__header">
+                  <div>
+                    <h2>管理</h2>
+                    <p>重新导入 JSON，或者进入数据管理逐页检查与导出。</p>
                   </div>
-                  <p className="tool-card__foot">最近导入：{formatDateTime(importedAt)}</p>
-                </article>
+                </div>
+
+                {loading ? <div className="placeholder-card">正在读取本机数据…</div> : null}
+
+                {!loading ? (
+                  <div className="tool-grid">
+                    <article className="tool-card tool-card--primary">
+                      <h3>{records.length > 0 ? '重新导入礼簿' : '导入礼簿'}</h3>
+                      <p>
+                        {records.length > 0
+                          ? '重新导入会覆盖当前设备已有数据，请确认手里的 JSON 已经是最新版本。'
+                          : '首次使用先导入礼金簿 JSON，导入后就可以在首页直接查询。'}
+                      </p>
+                      <button type="button" className="button button--primary" onClick={handleImportClick}>
+                        {records.length > 0 ? '重新导入' : '现在导入'}
+                      </button>
+                    </article>
+
+                    {!emptyState ? (
+                      <article className="tool-card">
+                        <h3>数据管理</h3>
+                        <p>逐页检查记录，直接编辑姓名、金额、备注，并标记待核实或确认。</p>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => handleManageOpenDetail()}
+                        >
+                          进入数据管理
+                        </button>
+                      </article>
+                    ) : null}
+
+                    <article className="tool-card tool-card--stats">
+                      <h3>当前数据</h3>
+                      <div className="tool-stats">
+                        <div>
+                          <strong>{records.length}</strong>
+                          <span>记录</span>
+                        </div>
+                        <div>
+                          <strong>{pendingCount}</strong>
+                          <span>待核实</span>
+                        </div>
+                        <div>
+                          <strong>{pageNumbers.length}</strong>
+                          <span>页数</span>
+                        </div>
+                        <div>
+                          <strong>{formatAmount(totalAmount)}</strong>
+                          <span>金额合计</span>
+                        </div>
+                      </div>
+                      <p className="tool-card__foot">最近导入：{formatDateTime(importedAt)}</p>
+                    </article>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="manage-detail">
+                <div className="manage-detail__topbar">
+                  <button type="button" className="button" onClick={handleManageBack}>
+                    返回
+                  </button>
+                  <label className="manage-toolbar__filter">
+                    <span className="sr-only">按页筛选</span>
+                    <select
+                      value={managePageFilterValue}
+                      onChange={(event) => {
+                        setManagePageFilter(event.target.value === 'all' ? 'all' : Number(event.target.value))
+                        setManageEditId(null)
+                        setManageEditForm(emptyForm())
+                      }}
+                    >
+                      <option value="all">全部页</option>
+                      {pageNumbers.map((page) => (
+                        <option key={page} value={page}>
+                          第 {page} 页
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" className="button" onClick={handleExport}>
+                    导出
+                  </button>
+                </div>
+
+                <div className="result-meta">
+                  <span>当前显示 {manageVisibleRecords.length} 条</span>
+                  <span>{managePageFilter === 'all' ? '按原始页码和条目顺序排序' : `当前筛选第 ${managePageFilter} 页`}</span>
+                </div>
+
+                {manageVisibleRecords.length === 0 ? (
+                  <div className="empty-card empty-card--compact">
+                    <h3>这一页还没有记录</h3>
+                    <p>可以换一页看看，或者先重新导入最新 JSON。</p>
+                  </div>
+                ) : (
+                  <div className="manage-record-list">
+                    {manageVisibleRecords.map((record) => (
+                      <article key={record.id} className="result-card">
+                        <div className="result-card__top">
+                          <div>
+                            <h3>{record.name}</h3>
+                            <p>{formatAmount(record.amount)}</p>
+                          </div>
+                          {record.reviewPending ? (
+                            <div className="result-card__badges">
+                              <span className="mini-pill mini-pill--warning">待核实</span>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {manageEditId === record.id ? (
+                          <form className="inline-editor" onSubmit={handleManageEditSubmit}>
+                            <label className="field">
+                              <span>姓名</span>
+                              <input
+                                type="text"
+                                value={manageEditForm.name}
+                                onChange={(event) =>
+                                  setManageEditForm((current) => ({ ...current, name: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <label className="field">
+                              <span>金额</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={manageEditForm.amount}
+                                onChange={(event) =>
+                                  setManageEditForm((current) => ({ ...current, amount: event.target.value }))
+                                }
+                                placeholder="留空表示待补记"
+                              />
+                            </label>
+                            <label className="field">
+                              <span>备注</span>
+                              <textarea
+                                rows={3}
+                                value={manageEditForm.note}
+                                onChange={(event) =>
+                                  setManageEditForm((current) => ({ ...current, note: event.target.value }))
+                                }
+                              />
+                            </label>
+                            <div className="result-card__meta">
+                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
+                            </div>
+                            <div className="record-actions">
+                              <button type="submit" className="button button--primary">
+                                {record.reviewPending ? '确认保存' : '保存修改'}
+                              </button>
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => {
+                                  setManageEditId(null)
+                                  setManageEditForm(emptyForm())
+                                }}
+                              >
+                                取消
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <p className="result-card__note">{record.note || '暂无备注'}</p>
+                            <div className="result-card__meta">
+                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
+                            </div>
+                            <div className="record-actions">
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => handleManageEditStart(record)}
+                              >
+                                编辑
+                              </button>
+                              {record.reviewPending ? (
+                                <button
+                                  type="button"
+                                  className="button button--primary"
+                                  onClick={() => void handleManageConfirm(record)}
+                                >
+                                  确认
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="button"
+                                  onClick={() => void handleManageMarkPending(record)}
+                                >
+                                  标记待核实
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
               </div>
-            ) : null}
+            )}
           </section>
         ) : null}
       </main>
@@ -623,17 +920,6 @@ function App() {
           查询
         </button>
         <button
-          id="tab-directory"
-          type="button"
-          role="tab"
-          aria-selected={activeView === 'directory'}
-          aria-controls="panel-directory"
-          className={`view-tab ${activeView === 'directory' ? 'view-tab--active' : ''}`}
-          onClick={() => setActiveView('directory')}
-        >
-          名单
-        </button>
-        <button
           id="tab-manage"
           type="button"
           role="tab"
@@ -645,225 +931,6 @@ function App() {
           管理
         </button>
       </nav>
-
-      {manageOpen ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => setManageOpen(false)}>
-          <section
-            className="manager-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="数据管理"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="manager-modal__header">
-              <div>
-                <h2>数据管理</h2>
-                <p>新增、编辑、删除和导出都在这里进行。</p>
-              </div>
-              <button type="button" className="button" onClick={() => setManageOpen(false)}>
-                关闭
-              </button>
-            </header>
-
-            <div className="manager-actions">
-              <button type="button" className="button button--primary" onClick={handleImportClick}>
-                重新导入并覆盖
-              </button>
-              <button type="button" className="button" onClick={handleExport}>
-                导出最终礼簿
-              </button>
-            </div>
-
-            <div className="manager-grid">
-              <div className="manager-column">
-                <section className="editor-card">
-                  <div className="editor-card__header">
-                    <div>
-                      <h3>新增记录</h3>
-                      <p>会自动追加到所选页的末尾。</p>
-                    </div>
-                  </div>
-                  <form className="record-form" onSubmit={handleCreateRecord}>
-                    <label className="field">
-                      <span>插入页码</span>
-                      <select
-                        value={effectiveCreatePage}
-                        onChange={(event) => setCreatePage(Number(event.target.value))}
-                      >
-                        {pageOptions.map((page) => (
-                          <option key={page} value={page}>
-                            第 {page} 页
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>姓名</span>
-                      <input
-                        type="text"
-                        value={createForm.name}
-                        onChange={(event) =>
-                          setCreateForm((current) => ({ ...current, name: event.target.value }))
-                        }
-                        placeholder="例如：王虎蓉"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>金额</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={createForm.amount}
-                        onChange={(event) =>
-                          setCreateForm((current) => ({ ...current, amount: event.target.value }))
-                        }
-                        placeholder="留空表示待补记"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>备注</span>
-                      <textarea
-                        rows={3}
-                        value={createForm.note}
-                        onChange={(event) =>
-                          setCreateForm((current) => ({ ...current, note: event.target.value }))
-                        }
-                        placeholder="别名、关系、村名都写在这里"
-                      />
-                    </label>
-                    <label className="toggle toggle--boxed">
-                      <input
-                        type="checkbox"
-                        checked={createForm.reviewPending}
-                        onChange={(event) =>
-                          setCreateForm((current) => ({ ...current, reviewPending: event.target.checked }))
-                        }
-                      />
-                      <span>标记为待核实</span>
-                    </label>
-                    <button type="submit" className="button button--primary">
-                      新增记录
-                    </button>
-                  </form>
-                </section>
-
-                <section className="editor-card editor-card--list">
-                  <div className="editor-card__header">
-                    <div>
-                      <h3>记录列表</h3>
-                      <p>点击任意条目即可在右侧编辑。</p>
-                    </div>
-                    <label className="field field--compact">
-                      <span className="sr-only">筛选记录</span>
-                      <input
-                        type="search"
-                        value={manageFilter}
-                        onChange={(event) => setManageFilter(event.target.value)}
-                        placeholder="筛选姓名、拼音、备注"
-                      />
-                    </label>
-                  </div>
-                  <div className="manage-list">
-                    {managementResults.map((record) => (
-                      <button
-                        key={record.id}
-                        type="button"
-                        className={`manage-item ${selectedId === record.id ? 'manage-item--active' : ''}`}
-                        onClick={() => {
-                          setSelectedId(record.id)
-                          setEditForm(recordToForm(record))
-                        }}
-                      >
-                        <div>
-                          <strong>{record.name}</strong>
-                          <span>
-                            第 {record.sourcePage} 页，第 {record.sourceIndex} 条
-                          </span>
-                        </div>
-                        <div>
-                          <span>{formatAmount(record.amount)}</span>
-                          {record.reviewPending ? <small>待核实</small> : null}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              </div>
-
-              <div className="manager-column">
-                <section className="editor-card">
-                  <div className="editor-card__header">
-                    <div>
-                      <h3>编辑记录</h3>
-                      <p>这里只能修改姓名、金额、备注和待核实状态。</p>
-                    </div>
-                  </div>
-
-                  {selectedRecord ? (
-                    <form className="record-form" onSubmit={handleSaveRecord}>
-                      <p className="position-note">
-                        当前位置：第 {selectedRecord.sourcePage} 页，第 {selectedRecord.sourceIndex} 条
-                      </p>
-                      <label className="field">
-                        <span>姓名</span>
-                        <input
-                          type="text"
-                          value={editForm.name}
-                          onChange={(event) =>
-                            setEditForm((current) => ({ ...current, name: event.target.value }))
-                          }
-                        />
-                      </label>
-                      <label className="field">
-                        <span>金额</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={editForm.amount}
-                          onChange={(event) =>
-                            setEditForm((current) => ({ ...current, amount: event.target.value }))
-                          }
-                          placeholder="留空表示待补记"
-                        />
-                      </label>
-                      <label className="field">
-                        <span>备注</span>
-                        <textarea
-                          rows={5}
-                          value={editForm.note}
-                          onChange={(event) =>
-                            setEditForm((current) => ({ ...current, note: event.target.value }))
-                          }
-                        />
-                      </label>
-                      <label className="toggle toggle--boxed">
-                        <input
-                          type="checkbox"
-                          checked={editForm.reviewPending}
-                          onChange={(event) =>
-                            setEditForm((current) => ({ ...current, reviewPending: event.target.checked }))
-                          }
-                        />
-                        <span>标记为待核实</span>
-                      </label>
-                      <div className="editor-actions">
-                        <button type="submit" className="button button--primary">
-                          保存修改
-                        </button>
-                        <button type="button" className="button button--danger" onClick={handleDeleteRecord}>
-                          删除记录
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="placeholder-card">左侧还没有可编辑的记录。</div>
-                  )}
-                </section>
-              </div>
-            </div>
-          </section>
-        </div>
-      ) : null}
     </div>
   )
 }

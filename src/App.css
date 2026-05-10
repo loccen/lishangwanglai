@@ -9,8 +9,7 @@
 .empty-card,
 .placeholder-card,
 .tool-card,
-.manager-modal,
-.editor-card {
+.directory-item {
   border: 1px solid rgba(113, 69, 49, 0.12);
   border-radius: 1.4rem;
   background: rgba(255, 251, 245, 0.96);
@@ -41,7 +40,7 @@
 
 .view-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
 }
 
@@ -92,7 +91,6 @@
 }
 
 .panel__header h2,
-.editor-card__header h3,
 .empty-card h3,
 .tool-card h3 {
   margin: 0;
@@ -103,25 +101,18 @@
 .empty-card p,
 .placeholder-card,
 .result-card__note,
-.position-note,
 .tool-card p,
 .tool-card__foot,
-.manage-item span,
-.manage-item small,
 .directory-item__main span,
 .directory-item__side small {
   color: #6c5143;
 }
 
 .search-tools,
-.list-toolbar {
-  margin-top: 1rem;
-}
-
-.search-tools {
+.manage-detail__filters {
   display: grid;
   gap: 0.8rem;
-  margin-top: 0;
+  margin-top: 1rem;
 }
 
 .field {
@@ -146,8 +137,8 @@
   font-size: 1.1rem;
 }
 
-.field--compact input {
-  min-width: 14rem;
+.field--compact {
+  max-width: 14rem;
 }
 
 .toggle {
@@ -165,10 +156,6 @@
 .toggle input {
   width: 1.15rem;
   height: 1.15rem;
-}
-
-.toggle--boxed {
-  justify-content: flex-start;
 }
 
 .button {
@@ -201,11 +188,6 @@
   background: linear-gradient(135deg, #8a3f2a, #ae5d35);
 }
 
-.button--danger {
-  background: rgba(161, 50, 50, 0.12);
-  color: #8b2626;
-}
-
 .empty-card,
 .placeholder-card,
 .tool-card {
@@ -226,7 +208,8 @@
   font-size: 0.95rem;
 }
 
-.result-list {
+.result-list,
+.manage-record-list {
   display: grid;
   gap: 0.85rem;
   margin-top: 1rem;
@@ -237,10 +220,7 @@
 }
 
 .result-card__top,
-.manager-modal__header,
-.manager-actions,
-.editor-actions,
-.editor-card__header {
+.manage-detail__topbar {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -250,6 +230,7 @@
 .result-card__top h3 {
   margin: 0;
   font-size: 1.15rem;
+  color: #2f1f17;
 }
 
 .result-card__top p {
@@ -265,7 +246,6 @@
   justify-content: flex-end;
 }
 
-.status-pill,
 .mini-pill {
   display: inline-flex;
   align-items: center;
@@ -291,18 +271,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.8rem;
+  margin-top: 0.7rem;
   font-size: 0.95rem;
+  color: #6c5143;
 }
 
-.text-button {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #9a482f;
-  font-size: 0.98rem;
-  cursor: pointer;
+.inline-editor {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
 }
 
 .directory-shell {
@@ -340,21 +325,19 @@
 }
 
 .directory-item {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0.95rem 1rem;
+}
+
+.directory-item__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
-  width: 100%;
-  padding: 0.95rem 1rem;
-  border: 1px solid rgba(113, 69, 49, 0.08);
-  border-radius: 1rem;
-  background: rgba(249, 242, 233, 0.86);
-  text-align: left;
-  cursor: pointer;
 }
 
-.directory-item__main strong,
-.manage-item strong {
+.directory-item__main strong {
   display: block;
   color: #2f1f17;
 }
@@ -455,92 +438,44 @@
   margin: 0.9rem 0 0;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
+.manage-detail__topbar {
   display: grid;
-  place-items: center;
-  padding: 1rem;
-  z-index: 40;
-  background: rgba(45, 27, 18, 0.52);
+  grid-template-columns: minmax(4.8rem, 0.9fr) minmax(0, 1fr) minmax(4.8rem, 0.9fr);
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0;
 }
 
-.manager-modal {
-  width: min(1120px, 100%);
-  max-height: min(90vh, 980px);
-  padding: 1.1rem;
-  overflow: auto;
+.manage-detail__topbar .button {
+  width: auto;
+  min-width: 0;
 }
 
-.manager-actions {
-  margin-top: 1rem;
+.manage-toolbar__filter {
+  min-width: 0;
 }
 
-.manager-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.manager-column {
-  display: grid;
-  gap: 1rem;
-  align-content: start;
-}
-
-.editor-card {
-  padding: 1rem;
-}
-
-.editor-card--list {
-  min-height: 20rem;
-}
-
-.record-form {
-  display: grid;
-  gap: 0.9rem;
-  margin-top: 1rem;
-}
-
-.position-note {
-  margin: 0;
-  padding: 0.85rem 1rem;
-  border-radius: 1rem;
-  background: rgba(138, 61, 47, 0.06);
-}
-
-.manage-list {
-  display: grid;
-  gap: 0.65rem;
-  margin-top: 1rem;
-  max-height: 24rem;
-  overflow: auto;
-}
-
-.manage-item {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.8rem;
+.manage-toolbar__filter select {
   width: 100%;
-  padding: 0.9rem 1rem;
+  min-height: 3rem;
   border: none;
-  border-radius: 1rem;
-  background: rgba(244, 235, 222, 0.7);
-  text-align: left;
-  cursor: pointer;
-}
-
-.manage-item span,
-.manage-item small {
-  display: block;
-  margin-top: 0.22rem;
-}
-
-.manage-item--active {
-  outline: 2px solid rgba(138, 61, 47, 0.24);
-  background: rgba(255, 245, 235, 0.92);
+  border-radius: 999px;
+  background: rgba(120, 87, 57, 0.1);
+  padding: 0 2.5rem 0 1rem;
+  color: #4a3328;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  text-align-last: center;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #6c5143 50%),
+    linear-gradient(135deg, #6c5143 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.15rem) calc(50% - 0.1rem),
+    calc(100% - 0.85rem) calc(50% - 0.1rem);
+  background-size: 0.45rem 0.45rem, 0.45rem 0.45rem;
+  background-repeat: no-repeat;
 }
 
 @media (max-width: 720px) {
@@ -554,13 +489,8 @@
   }
 
   .result-card__top,
-  .result-card__meta,
-  .manager-modal__header,
-  .manager-actions,
-  .editor-actions,
-  .editor-card__header,
-  .directory-item,
-  .manage-item {
+  .directory-item__top,
+  .record-actions {
     flex-direction: column;
     align-items: stretch;
   }
@@ -568,10 +498,6 @@
   .directory-item__side {
     min-width: 0;
     text-align: left;
-  }
-
-  .manager-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -592,6 +518,14 @@
   }
 
   .button {
+    width: 100%;
+  }
+
+  .manage-detail__topbar {
+    grid-template-columns: minmax(4.6rem, 0.85fr) minmax(0, 1fr) minmax(4.6rem, 0.85fr);
+  }
+
+  .manage-detail__topbar .button {
     width: 100%;
   }
 

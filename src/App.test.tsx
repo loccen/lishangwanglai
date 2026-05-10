@@ -65,10 +65,9 @@ async function uploadSampleBook(container: HTMLElement): Promise<void> {
     throw new Error('未找到文件输入框')
   }
 
-  const file = buildUploadFile()
   fireEvent.change(fileInput, {
     target: {
-      files: [file],
+      files: [buildUploadFile()],
     },
   })
 
@@ -80,7 +79,6 @@ describe('App', () => {
     await resetGiftBookDatabase()
     downloadJsonFileMock.mockReset()
     vi.spyOn(window, 'confirm').mockImplementation(() => true)
-    window.HTMLElement.prototype.scrollIntoView = vi.fn()
   })
 
   afterEach(() => {
@@ -88,26 +86,24 @@ describe('App', () => {
     cleanup()
   })
 
-  it('首页默认只做查询，并支持从管理页导入后按中文、拼音、首字母和备注搜索', async () => {
+  it('首页支持查询并直接编辑、确认待核实记录', async () => {
     const user = userEvent.setup()
     const { container } = render(<App />)
 
     expect(await screen.findByText('还没导入礼簿')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: '查询' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('button', { name: '打开数据管理' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: '管理' }))
-    expect(await screen.findByRole('button', { name: '现在导入' })).toBeInTheDocument()
-
     await uploadSampleBook(container)
 
-    expect(screen.getByRole('tab', { name: '查询' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('开始查询')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'L' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'W' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Z' })).toBeInTheDocument()
 
     const searchInput = screen.getByPlaceholderText('输入姓名、拼音、备注')
 
     await user.type(searchInput, '王虎蓉')
     expect(await screen.findByText('第 1 页，第 1 条')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'L' })).not.toBeInTheDocument()
 
     await user.clear(searchInput)
     await user.type(searchInput, 'luoluo')
@@ -123,73 +119,83 @@ describe('App', () => {
 
     await user.clear(searchInput)
     await user.click(screen.getByLabelText('只看待核实'))
-    expect(await screen.findByText('当前命中 1 条')).toBeInTheDocument()
-    expect(screen.getByText('张兵')).toBeInTheDocument()
+    expect(await screen.findByText('当前显示 1 条待核实记录')).toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('只看待核实'))
-    await user.click(screen.getByRole('tab', { name: '名单' }))
-    expect(await screen.findByRole('heading', { name: 'L' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'W' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Z' })).toBeInTheDocument()
-    expect(screen.getByText('罗洛')).toBeInTheDocument()
-    expect(screen.getByText('王虎蓉')).toBeInTheDocument()
-    expect(screen.getByText('张兵')).toBeInTheDocument()
-  })
-
-  it('支持编辑、删除、刷新后持久化，并按原格式导出', async () => {
-    const user = userEvent.setup()
-    const firstRender = render(<App />)
-
-    await user.click(await screen.findByRole('tab', { name: '管理' }))
-    await uploadSampleBook(firstRender.container)
-    await user.click(screen.getByRole('tab', { name: '管理' }))
-    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
-
-    const manager = await screen.findByRole('dialog', { name: '数据管理' })
-    await user.click(await within(manager).findByRole('button', { name: /张兵/ }))
-
-    const noteEditor = within(manager).getAllByRole('textbox', { name: '备注' })[1]
-    await user.clear(noteEditor)
-    await user.type(noteEditor, '表叔，已核实')
-    await user.click(within(manager).getAllByLabelText('标记为待核实')[1])
-    await user.click(within(manager).getByRole('button', { name: '保存修改' }))
+    await user.click(screen.getByRole('button', { name: '编辑' }))
+    await user.clear(screen.getByLabelText('姓名'))
+    await user.type(screen.getByLabelText('姓名'), '张兵叔')
+    await user.clear(screen.getByLabelText('备注'))
+    await user.type(screen.getByLabelText('备注'), '表叔，已核实')
+    await user.click(screen.getByRole('button', { name: '确认保存' }))
 
     await waitFor(() => {
-      expect(screen.getByText('已保存“张兵”的修改。')).toBeInTheDocument()
+      expect(screen.getByText('已确认并保存“张兵叔”。')).toBeInTheDocument()
     })
 
-    firstRender.unmount()
-
-    const secondRender = render(<App />)
-    expect(await screen.findByText('开始查询')).toBeInTheDocument()
-
-    const searchInput = screen.getByPlaceholderText('输入姓名、拼音、备注')
-    await user.type(searchInput, '表叔')
-    expect(await screen.findByText('张兵')).toBeInTheDocument()
+    expect(screen.queryByLabelText('只看待核实')).not.toBeInTheDocument()
 
     await user.clear(searchInput)
-    await user.click(screen.getByRole('tab', { name: '管理' }))
-    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
-    const secondManager = await screen.findByRole('dialog', { name: '数据管理' })
-    await user.click(await within(secondManager).findByRole('button', { name: /罗洛/ }))
-    await user.click(within(secondManager).getByRole('button', { name: '删除记录' }))
+    await user.type(searchInput, '表叔')
+    expect(await screen.findByText('张兵叔')).toBeInTheDocument()
+    expect(screen.queryByText('待核实')).not.toBeInTheDocument()
+  })
 
+  it('数据管理以二级页面展示，支持按页筛选、直接编辑和切换待核实状态', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    await user.click(await screen.findByRole('tab', { name: '管理' }))
+    await uploadSampleBook(container)
+    await user.click(screen.getByRole('tab', { name: '管理' }))
+
+    await user.click(screen.getByRole('button', { name: '进入数据管理' }))
+    expect(screen.queryByRole('dialog', { name: '数据管理' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '导出' })).toBeInTheDocument()
+
+    const pageFilter = screen.getByRole('combobox')
+    await user.selectOptions(pageFilter, '2')
+    expect(await screen.findByText('当前筛选第 2 页')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: '张兵' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '确认' }))
     await waitFor(() => {
-      expect(screen.getByText('已删除“罗洛”。')).toBeInTheDocument()
+      expect(screen.getByText('已确认“张兵”。')).toBeInTheDocument()
     })
 
-    secondRender.unmount()
+    await user.selectOptions(pageFilter, '1')
+    const managePanel = screen.getByRole('tabpanel', { name: '管理' })
+    expect(
+      within(managePanel)
+        .getAllByRole('heading', { level: 3 })
+        .map((element) => element.textContent),
+    ).toEqual(['王虎蓉', '罗洛'])
 
-    render(<App />)
-    expect(await screen.findByText('开始查询')).toBeInTheDocument()
+    const wanghurongCard = screen.getByRole('heading', { level: 3, name: '王虎蓉' }).closest('.result-card')
+    if (!(wanghurongCard instanceof HTMLElement)) {
+      throw new Error('未找到王虎蓉记录卡片')
+    }
 
-    await user.click(screen.getByRole('tab', { name: '管理' }))
-    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
-    await user.click(
-      within(await screen.findByRole('dialog', { name: '数据管理' })).getByRole('button', {
-        name: '导出最终礼簿',
-      }),
-    )
+    await user.click(within(wanghurongCard).getByRole('button', { name: '标记待核实' }))
+    await waitFor(() => {
+      expect(screen.getByText('已把“王虎蓉”标记为待核实。')).toBeInTheDocument()
+    })
+
+    const luoluoCard = screen.getByRole('heading', { level: 3, name: '罗洛' }).closest('.result-card')
+    if (!(luoluoCard instanceof HTMLElement)) {
+      throw new Error('未找到罗洛记录卡片')
+    }
+
+    await user.click(within(luoluoCard).getByRole('button', { name: '编辑' }))
+    await user.clear(within(luoluoCard).getByLabelText('备注'))
+    await user.type(within(luoluoCard).getByLabelText('备注'), '罗和林之女，已改')
+    await user.click(within(luoluoCard).getByRole('button', { name: '保存修改' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('已保存“罗洛”的修改。')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: '导出' }))
 
     expect(downloadJsonFileMock).toHaveBeenCalledTimes(1)
     const [, exportedBook] = downloadJsonFileMock.mock.calls[0]
@@ -205,6 +211,12 @@ describe('App', () => {
             {
               name: '王虎蓉',
               amount: 400,
+              needsReview: true,
+            },
+            {
+              name: '罗洛',
+              amount: 800,
+              note: '罗和林之女，已改',
             },
           ],
         },
@@ -214,12 +226,16 @@ describe('App', () => {
             {
               name: '张兵',
               amount: 1000,
-              note: '表叔，已核实',
+              note: '三龙场',
             },
           ],
         },
       ],
     })
+    expect(exportedBook.pages[1]?.entries[0]?.needsReview).toBeUndefined()
+
+    await user.click(screen.getByRole('button', { name: '返回' }))
+    expect(await screen.findByRole('button', { name: '进入数据管理' })).toBeInTheDocument()
   })
 
   it('名单字母索引只滚动名单容器', async () => {
@@ -228,7 +244,6 @@ describe('App', () => {
 
     await user.click(await screen.findByRole('tab', { name: '管理' }))
     await uploadSampleBook(container)
-    await user.click(screen.getByRole('tab', { name: '名单' }))
     await screen.findByRole('heading', { name: 'Z' })
 
     const directoryList = document.querySelector('.directory-list')
