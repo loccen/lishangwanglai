@@ -95,7 +95,7 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: '管理' }))
     await uploadSampleBook(container)
 
-    expect(screen.getByRole('heading', { name: 'L' })).toBeInTheDocument()
+    expect(screen.getByText('L', { selector: '.directory-sticky-title' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'W' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Z' })).toBeInTheDocument()
 

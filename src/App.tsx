@@ -682,7 +682,9 @@ function App() {
                             }}
                             className="directory-section"
                           >
-                            <h3 className="directory-section__title">{section.letter}</h3>
+                            {section.letter !== effectiveCurrentDirectoryLetter ? (
+                              <h3 className="directory-section__title">{section.letter}</h3>
+                            ) : null}
                             <div className="directory-section__items">
                               {section.records.map((record) =>
                                 effectiveOnlyPending && record.reviewPending ? (
