@@ -283,11 +283,90 @@
   margin-top: 0.85rem;
 }
 
+.review-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.review-card__identity {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.review-card__identity h3 {
+  margin: 0;
+  color: #2f1f17;
+  font-size: 1.15rem;
+}
+
+.review-card__note-inline {
+  margin: 0.35rem 0 0;
+  color: #6c5143;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.review-card__amount {
+  margin-top: 0.9rem;
+}
+
+.review-card__amount p {
+  margin: 0;
+  color: #9a482f;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.card-inline-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(113, 69, 49, 0.18);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0 0.45rem;
+  color: #2f1f17;
+  font-size: 1rem;
+}
+
+.card-inline-input:focus {
+  outline: none;
+  border-bottom-color: #9a482f;
+}
+
+.card-inline-input--name {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.card-inline-input--amount {
+  color: #9a482f;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.card-inline-input--note {
+  min-height: 4.6rem;
+  margin-top: 0.45rem;
+  line-height: 1.6;
+  resize: none;
+}
+
 .record-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.9rem;
+}
+
+.record-actions--inline {
+  flex-wrap: nowrap;
+}
+
+.record-actions--inline .button {
+  flex: 1 1 0;
+  width: auto;
 }
 
 .directory-shell {
@@ -490,7 +569,7 @@
 
   .result-card__top,
   .directory-item__top,
-  .record-actions {
+  .review-card__header {
     flex-direction: column;
     align-items: stretch;
   }
@@ -519,6 +598,14 @@
 
   .button {
     width: 100%;
+  }
+
+  .record-actions {
+    flex-direction: row;
+  }
+
+  .record-actions--inline .button {
+    width: auto;
   }
 
   .manage-detail__topbar {

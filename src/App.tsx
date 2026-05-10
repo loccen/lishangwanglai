@@ -10,7 +10,7 @@ import {
   updateGiftRecord,
   type GiftBookSnapshot,
 } from './lib/gift-book-db'
-import { getMatchReasonLabel, searchGiftRecords } from './lib/search'
+import { getMatchReasonLabel, searchGiftRecords, type MatchReason } from './lib/search'
 import type { LegacyPagedGiftBook, GiftRecord } from './types'
 
 type FeedbackTone = 'neutral' | 'success' | 'error'
@@ -264,8 +264,7 @@ function App() {
     setSearchEditForm(recordToForm(record))
   }
 
-  const handleSearchEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleSearchEditSave = async () => {
     if (!searchEditingRecord) {
       return
     }
@@ -330,8 +329,7 @@ function App() {
     setManageEditForm(recordToForm(record))
   }
 
-  const handleManageEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleManageEditSave = async () => {
     if (!manageEditingRecord) {
       return
     }
@@ -367,6 +365,159 @@ function App() {
       top,
       behavior: 'smooth',
     })
+  }
+
+  const renderRecordCard = (
+    record: GiftRecord,
+    options: {
+      context: 'search' | 'manage'
+      matchReason?: MatchReason
+    },
+  ) => {
+    const isSearchCard = options.context === 'search'
+    const isEditing = isSearchCard ? searchEditId === record.id : manageEditId === record.id
+    const form = isSearchCard ? searchEditForm : manageEditForm
+    const setForm = isSearchCard ? setSearchEditForm : setManageEditForm
+
+    const startEdit = () => {
+      if (isSearchCard) {
+        handleSearchEditStart(record)
+      } else {
+        handleManageEditStart(record)
+      }
+    }
+
+    const cancelEdit = () => {
+      if (isSearchCard) {
+        setSearchEditId(null)
+        setSearchEditForm(emptyForm())
+      } else {
+        setManageEditId(null)
+        setManageEditForm(emptyForm())
+      }
+    }
+
+    const saveEdit = async () => {
+      if (isSearchCard) {
+        await handleSearchEditSave()
+      } else {
+        await handleManageEditSave()
+      }
+    }
+
+    return (
+      <article key={record.id} className="result-card result-card--unified">
+        <div className="review-card__header">
+          <div className="review-card__identity">
+            {isEditing ? (
+              <input
+                className="card-inline-input card-inline-input--name"
+                type="text"
+                aria-label="姓名"
+                value={form.name}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, name: event.target.value }))
+                }
+              />
+            ) : (
+              <h3>{record.name}</h3>
+            )}
+
+            {isEditing ? (
+              <textarea
+                className="card-inline-input card-inline-input--note"
+                aria-label="备注"
+                rows={2}
+                value={form.note}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, note: event.target.value }))
+                }
+                placeholder="备注"
+              />
+            ) : (
+              <p className="review-card__note-inline">{record.note || '暂无备注'}</p>
+            )}
+          </div>
+
+          <div className="result-card__badges">
+            {options.matchReason ? (
+              <span className="mini-pill">{getMatchReasonLabel(options.matchReason)}</span>
+            ) : null}
+            {record.reviewPending ? <span className="mini-pill mini-pill--warning">待核实</span> : null}
+          </div>
+        </div>
+
+        <div className="review-card__amount">
+          {isEditing ? (
+            <input
+              className="card-inline-input card-inline-input--amount"
+              type="text"
+              inputMode="decimal"
+              aria-label="金额"
+              value={form.amount}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, amount: event.target.value }))
+              }
+              placeholder="金额"
+            />
+          ) : (
+            <p>{formatAmount(record.amount)}</p>
+          )}
+        </div>
+
+        <div className="result-card__meta">
+          <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
+        </div>
+
+        <div className="record-actions record-actions--inline">
+          {isEditing ? (
+            <>
+              <button type="button" className="button" onClick={cancelEdit}>
+                取消
+              </button>
+              <button type="button" className="button button--primary" onClick={() => void saveEdit()}>
+                {record.reviewPending ? '确认保存' : '保存修改'}
+              </button>
+            </>
+          ) : (
+            <>
+              {(isSearchCard && record.reviewPending) || !isSearchCard ? (
+                <button type="button" className="button" onClick={startEdit}>
+                  编辑
+                </button>
+              ) : null}
+              {isSearchCard ? (
+                record.reviewPending ? (
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    onClick={() => void handleSearchConfirm(record)}
+                  >
+                    确认
+                  </button>
+                ) : null
+              ) : record.reviewPending ? (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => void handleManageConfirm(record)}
+                >
+                  确认
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => void handleManageMarkPending(record)}
+                >
+                  标记待核实
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </article>
+    )
   }
 
   return (
@@ -438,101 +589,12 @@ function App() {
                   </div>
                 ) : (
                   <div className="result-list">
-                    {searchResults.map(({ record, reason }) => (
-                      <article key={record.id} className="result-card">
-                        <div className="result-card__top">
-                          <div>
-                            <h3>{record.name}</h3>
-                            <p>{formatAmount(record.amount)}</p>
-                          </div>
-                          <div className="result-card__badges">
-                            {reason !== 'browse' ? (
-                              <span className="mini-pill">{getMatchReasonLabel(reason)}</span>
-                            ) : null}
-                            {record.reviewPending ? (
-                              <span className="mini-pill mini-pill--warning">待核实</span>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {record.reviewPending && searchEditId === record.id ? (
-                          <form className="inline-editor" onSubmit={handleSearchEditSubmit}>
-                            <label className="field">
-                              <span>姓名</span>
-                              <input
-                                type="text"
-                                value={searchEditForm.name}
-                                onChange={(event) =>
-                                  setSearchEditForm((current) => ({ ...current, name: event.target.value }))
-                                }
-                              />
-                            </label>
-                            <label className="field">
-                              <span>金额</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={searchEditForm.amount}
-                                onChange={(event) =>
-                                  setSearchEditForm((current) => ({ ...current, amount: event.target.value }))
-                                }
-                                placeholder="留空表示待补记"
-                              />
-                            </label>
-                            <label className="field">
-                              <span>备注</span>
-                              <textarea
-                                rows={3}
-                                value={searchEditForm.note}
-                                onChange={(event) =>
-                                  setSearchEditForm((current) => ({ ...current, note: event.target.value }))
-                                }
-                              />
-                            </label>
-                            <div className="record-actions">
-                              <button type="submit" className="button button--primary">
-                                确认保存
-                              </button>
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={() => {
-                                  setSearchEditId(null)
-                                  setSearchEditForm(emptyForm())
-                                }}
-                              >
-                                取消
-                              </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <>
-                            <p className="result-card__note">{record.note || '暂无备注'}</p>
-                            <div className="result-card__meta">
-                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
-                            </div>
-                            {record.reviewPending ? (
-                              <div className="record-actions">
-                                <button
-                                  type="button"
-                                  className="button"
-                                  onClick={() => handleSearchEditStart(record)}
-                                >
-                                  编辑
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button--primary"
-                                  onClick={() => void handleSearchConfirm(record)}
-                                >
-                                  确认
-                                </button>
-                              </div>
-                            ) : null}
-                          </>
-                        )}
-                      </article>
-                    ))}
+                    {searchResults.map(({ record, reason }) =>
+                      renderRecordCard(record, {
+                        context: 'search',
+                        matchReason: reason !== 'browse' ? reason : undefined,
+                      }),
+                    )}
                   </div>
                 )}
               </>
@@ -564,101 +626,27 @@ function App() {
                         >
                           <h3 className="directory-section__title">{section.letter}</h3>
                           <div className="directory-section__items">
-                            {section.records.map((record) => (
-                              <article key={record.id} className="directory-item">
-                                <div className="directory-item__top">
-                                  <div className="directory-item__main">
-                                    <strong>{record.name}</strong>
-                                    <span>{record.note || '暂无备注'}</span>
-                                  </div>
-                                  <div className="directory-item__side">
-                                    <span>{formatAmount(record.amount)}</span>
-                                    <small>
-                                      第 {record.sourcePage} 页，第 {record.sourceIndex} 条
-                                    </small>
-                                    {record.reviewPending ? <em>待核实</em> : null}
-                                  </div>
-                                </div>
-
-                                {effectiveOnlyPending && record.reviewPending && searchEditId === record.id ? (
-                                  <form className="inline-editor" onSubmit={handleSearchEditSubmit}>
-                                    <label className="field">
-                                      <span>姓名</span>
-                                      <input
-                                        type="text"
-                                        value={searchEditForm.name}
-                                        onChange={(event) =>
-                                          setSearchEditForm((current) => ({
-                                            ...current,
-                                            name: event.target.value,
-                                          }))
-                                        }
-                                      />
-                                    </label>
-                                    <label className="field">
-                                      <span>金额</span>
-                                      <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={searchEditForm.amount}
-                                        onChange={(event) =>
-                                          setSearchEditForm((current) => ({
-                                            ...current,
-                                            amount: event.target.value,
-                                          }))
-                                        }
-                                        placeholder="留空表示待补记"
-                                      />
-                                    </label>
-                                    <label className="field">
-                                      <span>备注</span>
-                                      <textarea
-                                        rows={3}
-                                        value={searchEditForm.note}
-                                        onChange={(event) =>
-                                          setSearchEditForm((current) => ({
-                                            ...current,
-                                            note: event.target.value,
-                                          }))
-                                        }
-                                      />
-                                    </label>
-                                    <div className="record-actions">
-                                      <button type="submit" className="button button--primary">
-                                        确认保存
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="button"
-                                        onClick={() => {
-                                          setSearchEditId(null)
-                                          setSearchEditForm(emptyForm())
-                                        }}
-                                      >
-                                        取消
-                                      </button>
+                            {section.records.map((record) =>
+                              effectiveOnlyPending && record.reviewPending ? (
+                                renderRecordCard(record, { context: 'search' })
+                              ) : (
+                                <article key={record.id} className="directory-item">
+                                  <div className="directory-item__top">
+                                    <div className="directory-item__main">
+                                      <strong>{record.name}</strong>
+                                      <span>{record.note || '暂无备注'}</span>
                                     </div>
-                                  </form>
-                                ) : effectiveOnlyPending && record.reviewPending ? (
-                                  <div className="record-actions">
-                                    <button
-                                      type="button"
-                                      className="button"
-                                      onClick={() => handleSearchEditStart(record)}
-                                    >
-                                      编辑
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="button button--primary"
-                                      onClick={() => void handleSearchConfirm(record)}
-                                    >
-                                      确认
-                                    </button>
+                                    <div className="directory-item__side">
+                                      <span>{formatAmount(record.amount)}</span>
+                                      <small>
+                                        第 {record.sourcePage} 页，第 {record.sourceIndex} 条
+                                      </small>
+                                      {record.reviewPending ? <em>待核实</em> : null}
+                                    </div>
                                   </div>
-                                ) : null}
-                              </article>
-                            ))}
+                                </article>
+                              ),
+                            )}
                           </div>
                         </div>
                       ))}
@@ -796,109 +784,9 @@ function App() {
                   </div>
                 ) : (
                   <div className="manage-record-list">
-                    {manageVisibleRecords.map((record) => (
-                      <article key={record.id} className="result-card">
-                        <div className="result-card__top">
-                          <div>
-                            <h3>{record.name}</h3>
-                            <p>{formatAmount(record.amount)}</p>
-                          </div>
-                          {record.reviewPending ? (
-                            <div className="result-card__badges">
-                              <span className="mini-pill mini-pill--warning">待核实</span>
-                            </div>
-                          ) : null}
-                        </div>
-
-                        {manageEditId === record.id ? (
-                          <form className="inline-editor" onSubmit={handleManageEditSubmit}>
-                            <label className="field">
-                              <span>姓名</span>
-                              <input
-                                type="text"
-                                value={manageEditForm.name}
-                                onChange={(event) =>
-                                  setManageEditForm((current) => ({ ...current, name: event.target.value }))
-                                }
-                              />
-                            </label>
-                            <label className="field">
-                              <span>金额</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={manageEditForm.amount}
-                                onChange={(event) =>
-                                  setManageEditForm((current) => ({ ...current, amount: event.target.value }))
-                                }
-                                placeholder="留空表示待补记"
-                              />
-                            </label>
-                            <label className="field">
-                              <span>备注</span>
-                              <textarea
-                                rows={3}
-                                value={manageEditForm.note}
-                                onChange={(event) =>
-                                  setManageEditForm((current) => ({ ...current, note: event.target.value }))
-                                }
-                              />
-                            </label>
-                            <div className="result-card__meta">
-                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
-                            </div>
-                            <div className="record-actions">
-                              <button type="submit" className="button button--primary">
-                                {record.reviewPending ? '确认保存' : '保存修改'}
-                              </button>
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={() => {
-                                  setManageEditId(null)
-                                  setManageEditForm(emptyForm())
-                                }}
-                              >
-                                取消
-                              </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <>
-                            <p className="result-card__note">{record.note || '暂无备注'}</p>
-                            <div className="result-card__meta">
-                              <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
-                            </div>
-                            <div className="record-actions">
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={() => handleManageEditStart(record)}
-                              >
-                                编辑
-                              </button>
-                              {record.reviewPending ? (
-                                <button
-                                  type="button"
-                                  className="button button--primary"
-                                  onClick={() => void handleManageConfirm(record)}
-                                >
-                                  确认
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="button"
-                                  onClick={() => void handleManageMarkPending(record)}
-                                >
-                                  标记待核实
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </article>
-                    ))}
+                    {manageVisibleRecords.map((record) =>
+                      renderRecordCard(record, { context: 'manage' }),
+                    )}
                   </div>
                 )}
               </div>
