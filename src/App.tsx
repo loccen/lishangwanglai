@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState } from 'react'
 
 import './App.css'
 import { downloadJsonFile } from './lib/download'
+import { buildDirectorySections, directoryLetters, type DirectoryLetter } from './lib/directory'
 import {
   createGiftRecord,
   deleteGiftRecord,
@@ -15,6 +16,7 @@ import { getMatchReasonLabel, searchGiftRecords } from './lib/search'
 import type { LegacyPagedGiftBook, GiftRecord } from './types'
 
 type FeedbackTone = 'neutral' | 'success' | 'error'
+type ViewMode = 'search' | 'directory' | 'manage'
 
 interface FeedbackMessage {
   tone: FeedbackTone
@@ -85,17 +87,12 @@ function summarizeTotalAmount(records: GiftRecord[]): number {
   return records.reduce((total, record) => total + (record.amount ?? 0), 0)
 }
 
-const installTips = [
-  'iPhone Safari：点底部分享，再点“添加到主屏幕”。',
-  '安卓 Chrome：点右上角菜单，再点“安装应用”或“添加到主屏幕”。',
-  '首次打开成功后，断网刷新也能继续查本机已导入的数据。',
-]
-
 function App() {
   const [records, setRecords] = useState<GiftRecord[]>([])
   const [pageNumbers, setPageNumbers] = useState<number[]>([])
   const [importedAt, setImportedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [activeView, setActiveView] = useState<ViewMode>('search')
   const [query, setQuery] = useState('')
   const [onlyPending, setOnlyPending] = useState(false)
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
@@ -105,8 +102,9 @@ function App() {
   const [editForm, setEditForm] = useState<RecordFormState>(emptyForm)
   const [createForm, setCreateForm] = useState<RecordFormState>(emptyForm)
   const [createPage, setCreatePage] = useState(1)
-  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
   const importInputRef = useRef<HTMLInputElement | null>(null)
+  const directoryListRef = useRef<HTMLDivElement | null>(null)
+  const directorySectionRefs = useRef<Partial<Record<DirectoryLetter, HTMLDivElement | null>>>({})
   const deferredQuery = useDeferredValue(query)
 
   const applySnapshot = (snapshot: GiftBookSnapshot, preferredSelectedId?: string | null) => {
@@ -162,27 +160,19 @@ function App() {
     }
   }, [])
 
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
-
   const pendingCount = records.filter((record) => record.reviewPending).length
   const totalAmount = summarizeTotalAmount(records)
-  const searchResults = searchGiftRecords(records, deferredQuery, onlyPending)
+  const hasSearchQuery = deferredQuery.trim().length > 0
+  const showSearchResults = hasSearchQuery || onlyPending
+  const searchResults = showSearchResults ? searchGiftRecords(records, deferredQuery, onlyPending) : []
+  const directorySections = buildDirectorySections(records, onlyPending)
+  const directoryLettersAvailable = new Set(directorySections.map((section) => section.letter))
   const managementResults = manageFilter
     ? searchGiftRecords(records, manageFilter, false).map((hit) => hit.record)
     : records
   const selectedRecord = selectedId ? records.find((record) => record.id === selectedId) ?? null : null
   const pageOptions = pageNumbers.length ? pageNumbers : [1]
   const effectiveCreatePage = pageOptions.includes(createPage) ? createPage : (pageOptions[0] ?? 1)
-
   const emptyState = !loading && records.length === 0
 
   const handleImportClick = () => {
@@ -212,8 +202,9 @@ function App() {
       setCreateForm(emptyForm())
       setFeedback({
         tone: 'success',
-        text: `已导入 ${snapshot.records.length} 条记录，现在可以离线查询和核实。`,
+        text: `已导入 ${snapshot.records.length} 条记录，现在可以查询和浏览名单。`,
       })
+      setActiveView('search')
     } catch (error) {
       const message = error instanceof Error ? error.message : '导入失败'
       setFeedback({
@@ -319,6 +310,28 @@ function App() {
     })
   }
 
+  const openManagerForRecord = (record: GiftRecord) => {
+    setSelectedId(record.id)
+    setEditForm(recordToForm(record))
+    setManageOpen(true)
+  }
+
+  const scrollToDirectoryLetter = (letter: DirectoryLetter) => {
+    const container = directoryListRef.current
+    const section = directorySectionRefs.current[letter]
+    if (!container || !section) {
+      return
+    }
+
+    const top =
+      container.scrollTop + section.getBoundingClientRect().top - container.getBoundingClientRect().top
+
+    container.scrollTo({
+      top,
+      behavior: 'smooth',
+    })
+  }
+
   return (
     <div className="app-shell">
       <input
@@ -329,184 +342,309 @@ function App() {
         onChange={handleImportFile}
       />
 
-      <header className="hero-card">
-        <div className="hero-card__heading">
-          <div>
-            <span className="brand-pill">礼簿</span>
-            <h1>礼尚往来</h1>
-            <p className="hero-card__summary">
-              装到手机后，离线也能查礼簿、补备注、核实待确认条目，再导出最终版 JSON。
-            </p>
-          </div>
-          <div className="hero-card__actions">
-            <button type="button" className="button button--primary" onClick={handleImportClick}>
-              导入礼簿
-            </button>
-            <button type="button" className="button" onClick={() => setManageOpen(true)}>
-              数据管理
-            </button>
-          </div>
-        </div>
+      {feedback ? <p className={`feedback feedback--${feedback.tone}`}>{feedback.text}</p> : null}
 
-        <div className="hero-card__stats">
-          <article>
-            <strong>{records.length}</strong>
-            <span>当前记录</span>
-          </article>
-          <article>
-            <strong>{pendingCount}</strong>
-            <span>待核实</span>
-          </article>
-          <article>
-            <strong>{pageNumbers.length}</strong>
-            <span>已识别页</span>
-          </article>
-          <article>
-            <strong>{formatAmount(totalAmount)}</strong>
-            <span>已录金额合计</span>
-          </article>
-        </div>
+      <main className="main-stack">
+        {activeView === 'search' ? (
+          <section
+            id="panel-search"
+            className="panel"
+            role="tabpanel"
+            aria-labelledby="tab-search"
+          >
+            <div className="search-tools">
+              <label className="field field--search">
+                <span className="sr-only">搜索礼簿</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="输入姓名、拼音、备注"
+                />
+              </label>
 
-        <div className="status-row">
-          <span className={`status-pill status-pill--${isOnline ? 'success' : 'warning'}`}>
-            {isOnline ? '当前联网' : '当前离线'}
-          </span>
-          <span className="status-pill">最近导入：{formatDateTime(importedAt)}</span>
-          <span className="status-pill">版本：{__APP_VERSION__}</span>
-        </div>
-
-        {feedback ? <p className={`feedback feedback--${feedback.tone}`}>{feedback.text}</p> : null}
-      </header>
-
-      <main className="main-layout">
-        <section className="panel search-panel">
-          <div className="panel__header">
-            <div>
-              <h2>查询礼簿</h2>
-              <p>输入姓名、拼音、备注，结果会显示“第几页、第几条”。</p>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={onlyPending}
+                  onChange={(event) => setOnlyPending(event.target.checked)}
+                />
+                <span>只看待核实</span>
+              </label>
             </div>
-          </div>
 
-          <div className="search-tools">
-            <label className="field field--search">
-              <span className="sr-only">搜索礼簿</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="输入姓名、拼音、备注"
-              />
-            </label>
+            {loading ? <div className="placeholder-card">正在读取本机礼簿…</div> : null}
 
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={onlyPending}
-                onChange={(event) => setOnlyPending(event.target.checked)}
-              />
-              <span>只看待核实</span>
-            </label>
-          </div>
-
-          {loading ? <div className="placeholder-card">正在读取本机礼簿…</div> : null}
-
-          {emptyState ? (
-            <div className="empty-card">
-              <h3>先导入礼簿</h3>
-              <p>
-                应用默认空库运行。首次安装后，请手动导入仓库根目录的
-                <code> 礼金簿.json </code>
-                ，之后数据只保存在当前设备。
-              </p>
-              <button type="button" className="button button--primary" onClick={handleImportClick}>
-                现在导入
-              </button>
-            </div>
-          ) : null}
-
-          {!loading && !emptyState ? (
-            <>
-              <div className="result-meta">
-                <span>当前命中 {searchResults.length} 条</span>
-                <span>{onlyPending ? '已启用待核实筛选' : '显示全部状态'}</span>
+            {emptyState ? (
+              <div className="empty-card">
+                <h3>还没导入礼簿</h3>
+                <p>请先打开“管理”页导入 JSON，导入后这里就只负责查询。</p>
+                <button type="button" className="button" onClick={() => setActiveView('manage')}>
+                  去管理页
+                </button>
               </div>
+            ) : null}
 
-              {searchResults.length === 0 ? (
-                <div className="empty-card empty-card--compact">
-                  <h3>没有找到匹配项</h3>
-                  <p>可以换成全拼、拼音首字母，或者把关系信息补写进备注再搜索。</p>
+            {!loading && !emptyState && !showSearchResults ? (
+              <div className="empty-card empty-card--compact">
+                <h3>开始查询</h3>
+                <p>输入姓名、拼音或备注开始查找；要按字母浏览完整名单，请切到“名单”。</p>
+              </div>
+            ) : null}
+
+            {!loading && !emptyState && showSearchResults ? (
+              <>
+                <div className="result-meta">
+                  <span>当前命中 {searchResults.length} 条</span>
+                  <span>{onlyPending ? '当前只显示待核实记录' : '按查询结果显示'}</span>
                 </div>
-              ) : (
-                <div className="result-list">
-                  {searchResults.map(({ record, reason }) => (
-                    <article key={record.id} className="result-card">
-                      <div className="result-card__top">
-                        <div>
-                          <h3>{record.name}</h3>
-                          <p>{formatAmount(record.amount)}</p>
+
+                {searchResults.length === 0 ? (
+                  <div className="empty-card empty-card--compact">
+                    <h3>没有找到匹配项</h3>
+                    <p>可以试试全拼、拼音首字母，或者先去管理页把别名补进备注。</p>
+                  </div>
+                ) : (
+                  <div className="result-list">
+                    {searchResults.map(({ record, reason }) => (
+                      <article key={record.id} className="result-card">
+                        <div className="result-card__top">
+                          <div>
+                            <h3>{record.name}</h3>
+                            <p>{formatAmount(record.amount)}</p>
+                          </div>
+                          <div className="result-card__badges">
+                            {reason !== 'browse' ? (
+                              <span className="mini-pill">{getMatchReasonLabel(reason)}</span>
+                            ) : null}
+                            {record.reviewPending ? (
+                              <span className="mini-pill mini-pill--warning">待核实</span>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="result-card__badges">
-                          {reason !== 'browse' ? (
-                            <span className="mini-pill">{getMatchReasonLabel(reason)}</span>
-                          ) : null}
-                          {record.reviewPending ? <span className="mini-pill mini-pill--warning">待核实</span> : null}
+                        <p className="result-card__note">{record.note || '暂无备注'}</p>
+                        <div className="result-card__meta">
+                          <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => openManagerForRecord(record)}
+                          >
+                            去管理里修改
+                          </button>
                         </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {activeView === 'directory' ? (
+          <section
+            id="panel-directory"
+            className="panel"
+            role="tabpanel"
+            aria-labelledby="tab-directory"
+          >
+            <div className="panel__header">
+              <div>
+                <h2>名单</h2>
+                <p>按姓名拼音首字母排序，右侧字母可以直接跳转。</p>
+              </div>
+            </div>
+
+            {!emptyState ? (
+              <div className="list-toolbar">
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={onlyPending}
+                    onChange={(event) => setOnlyPending(event.target.checked)}
+                  />
+                  <span>只看待核实</span>
+                </label>
+              </div>
+            ) : null}
+
+            {loading ? <div className="placeholder-card">正在整理名单…</div> : null}
+
+            {emptyState ? (
+              <div className="empty-card">
+                <h3>名单还没生成</h3>
+                <p>先去“管理”页导入 JSON，导入后这里会按字母展示全部名单。</p>
+                <button type="button" className="button" onClick={() => setActiveView('manage')}>
+                  去管理页
+                </button>
+              </div>
+            ) : null}
+
+            {!loading && !emptyState && directorySections.length === 0 ? (
+              <div className="empty-card empty-card--compact">
+                <h3>当前没有待核实记录</h3>
+                <p>把“只看待核实”关掉，就能继续按字母浏览全部名单。</p>
+              </div>
+            ) : null}
+
+            {!loading && !emptyState && directorySections.length > 0 ? (
+              <div className="directory-shell">
+                <div ref={directoryListRef} className="directory-list">
+                  {directorySections.map((section) => (
+                    <div
+                      key={section.letter}
+                      ref={(node) => {
+                        directorySectionRefs.current[section.letter] = node
+                      }}
+                      className="directory-section"
+                    >
+                      <h3 className="directory-section__title">{section.letter}</h3>
+                      <div className="directory-section__items">
+                        {section.records.map((record) => (
+                          <button
+                            key={record.id}
+                            type="button"
+                            className="directory-item"
+                            onClick={() => openManagerForRecord(record)}
+                          >
+                            <div className="directory-item__main">
+                              <strong>{record.name}</strong>
+                              <span>{record.note || '暂无备注'}</span>
+                            </div>
+                            <div className="directory-item__side">
+                              <span>{formatAmount(record.amount)}</span>
+                              <small>
+                                第 {record.sourcePage} 页，第 {record.sourceIndex} 条
+                              </small>
+                              {record.reviewPending ? <em>待核实</em> : null}
+                            </div>
+                          </button>
+                        ))}
                       </div>
-                      <p className="result-card__note">{record.note || '暂无备注'}</p>
-                      <div className="result-card__meta">
-                        <span>第 {record.sourcePage} 页，第 {record.sourceIndex} 条</span>
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => {
-                            setManageOpen(true)
-                            setSelectedId(record.id)
-                            setEditForm(recordToForm(record))
-                          }}
-                        >
-                          去数据管理修改
-                        </button>
-                      </div>
-                    </article>
+                    </div>
                   ))}
                 </div>
-              )}
-            </>
-          ) : null}
-        </section>
 
-        <aside className="panel support-panel">
-          <div className="panel__header">
-            <div>
-              <h2>安装与使用</h2>
-              <p>首页只做查询，新增、编辑、删除和导出都放在数据管理里。</p>
+                <div className="directory-index" aria-label="字母索引">
+                  {directoryLetters.map((letter) => (
+                    <button
+                      key={letter}
+                      type="button"
+                      className="directory-index__letter"
+                      disabled={!directoryLettersAvailable.has(letter)}
+                      onClick={() => scrollToDirectoryLetter(letter)}
+                    >
+                      {letter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {activeView === 'manage' ? (
+          <section
+            id="panel-manage"
+            className="panel"
+            role="tabpanel"
+            aria-labelledby="tab-manage"
+          >
+            <div className="panel__header">
+              <div>
+                <h2>管理</h2>
+                <p>导入 JSON、修正待核实姓名、导出最终礼簿，都放在这里。</p>
+              </div>
             </div>
-          </div>
 
-          <div className="support-block">
-            <h3>手机安装</h3>
-            <ul>
-              {installTips.map((tip) => (
-                <li key={tip}>{tip}</li>
-              ))}
-            </ul>
-          </div>
+            {loading ? <div className="placeholder-card">正在读取本机数据…</div> : null}
 
-          <div className="support-block">
-            <h3>核对方式</h3>
-            <ul>
-              <li>姓名支持中文模糊查找。</li>
-              <li>拼音支持全拼和首字母，例如输入 `wanghurong` 或 `whr`。</li>
-              <li>关系、别名等补充信息统一写到备注，再通过备注搜索。</li>
-            </ul>
-          </div>
+            {!loading ? (
+              <div className="tool-grid">
+                <article className="tool-card tool-card--primary">
+                  <h3>{records.length > 0 ? '重新导入礼簿' : '导入礼簿'}</h3>
+                  <p>
+                    {records.length > 0
+                      ? '重新导入会覆盖当前设备已有数据，请确认手里的 JSON 已经是最新版本。'
+                      : '首次使用先导入礼金簿 JSON，导入后就可以在首页直接查询。'}
+                  </p>
+                  <button type="button" className="button button--primary" onClick={handleImportClick}>
+                    {records.length > 0 ? '重新导入' : '现在导入'}
+                  </button>
+                </article>
 
-          <div className="support-block support-block--warm">
-            <h3>数据提醒</h3>
-            <p>重新导入会清空当前设备已有礼簿。导出后的 JSON 可以再次导入空库，检查页码和顺序是否一致。</p>
-          </div>
-        </aside>
+                <article className="tool-card">
+                  <h3>数据管理</h3>
+                  <p>新增、修改、删除、批量检查待核实条目，以及导出最终 JSON，都在管理面板。</p>
+                  <button type="button" className="button" onClick={() => setManageOpen(true)}>
+                    打开数据管理
+                  </button>
+                </article>
+
+                <article className="tool-card tool-card--stats">
+                  <h3>当前数据</h3>
+                  <div className="tool-stats">
+                    <div>
+                      <strong>{records.length}</strong>
+                      <span>记录</span>
+                    </div>
+                    <div>
+                      <strong>{pendingCount}</strong>
+                      <span>待核实</span>
+                    </div>
+                    <div>
+                      <strong>{pageNumbers.length}</strong>
+                      <span>页数</span>
+                    </div>
+                    <div>
+                      <strong>{formatAmount(totalAmount)}</strong>
+                      <span>金额合计</span>
+                    </div>
+                  </div>
+                  <p className="tool-card__foot">最近导入：{formatDateTime(importedAt)}</p>
+                </article>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
       </main>
+
+      <nav className="view-tabs view-tabs--bottom" role="tablist" aria-label="礼簿功能">
+        <button
+          id="tab-search"
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'search'}
+          aria-controls="panel-search"
+          className={`view-tab ${activeView === 'search' ? 'view-tab--active' : ''}`}
+          onClick={() => setActiveView('search')}
+        >
+          查询
+        </button>
+        <button
+          id="tab-directory"
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'directory'}
+          aria-controls="panel-directory"
+          className={`view-tab ${activeView === 'directory' ? 'view-tab--active' : ''}`}
+          onClick={() => setActiveView('directory')}
+        >
+          名单
+        </button>
+        <button
+          id="tab-manage"
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'manage'}
+          aria-controls="panel-manage"
+          className={`view-tab ${activeView === 'manage' ? 'view-tab--active' : ''}`}
+          onClick={() => setActiveView('manage')}
+        >
+          管理
+        </button>
+      </nav>
 
       {manageOpen ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setManageOpen(false)}>

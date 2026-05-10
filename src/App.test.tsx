@@ -59,10 +59,6 @@ function buildUploadFile(): File {
   })
 }
 
-function hasTextContent(expected: string) {
-  return (_content: string, element: Element | null) => element?.textContent === expected
-}
-
 async function uploadSampleBook(container: HTMLElement): Promise<void> {
   const fileInput = container.querySelector('input[type="file"]')
   if (!(fileInput instanceof HTMLInputElement)) {
@@ -84,6 +80,7 @@ describe('App', () => {
     await resetGiftBookDatabase()
     downloadJsonFileMock.mockReset()
     vi.spyOn(window, 'confirm').mockImplementation(() => true)
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
   })
 
   afterEach(() => {
@@ -91,20 +88,23 @@ describe('App', () => {
     cleanup()
   })
 
-  it('支持从空库导入并按中文、拼音、首字母和备注搜索', async () => {
+  it('首页默认只做查询，并支持从管理页导入后按中文、拼音、首字母和备注搜索', async () => {
+    const user = userEvent.setup()
     const { container } = render(<App />)
 
-    expect(await screen.findByText('先导入礼簿')).toBeInTheDocument()
-    expect(screen.getByText(hasTextContent('0当前记录'))).toBeInTheDocument()
-    expect(screen.getByText(hasTextContent('0已识别页'))).toBeInTheDocument()
+    expect(await screen.findByText('还没导入礼簿')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '查询' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('button', { name: '打开数据管理' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: '管理' }))
+    expect(await screen.findByRole('button', { name: '现在导入' })).toBeInTheDocument()
 
     await uploadSampleBook(container)
 
-    expect(screen.getByText(hasTextContent('3当前记录'))).toBeInTheDocument()
-    expect(screen.getByText(hasTextContent('2已识别页'))).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '查询' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('开始查询')).toBeInTheDocument()
 
     const searchInput = screen.getByPlaceholderText('输入姓名、拼音、备注')
-    const user = userEvent.setup()
 
     await user.type(searchInput, '王虎蓉')
     expect(await screen.findByText('第 1 页，第 1 条')).toBeInTheDocument()
@@ -125,14 +125,26 @@ describe('App', () => {
     await user.click(screen.getByLabelText('只看待核实'))
     expect(await screen.findByText('当前命中 1 条')).toBeInTheDocument()
     expect(screen.getByText('张兵')).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('只看待核实'))
+    await user.click(screen.getByRole('tab', { name: '名单' }))
+    expect(await screen.findByRole('heading', { name: 'L' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'W' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Z' })).toBeInTheDocument()
+    expect(screen.getByText('罗洛')).toBeInTheDocument()
+    expect(screen.getByText('王虎蓉')).toBeInTheDocument()
+    expect(screen.getByText('张兵')).toBeInTheDocument()
   })
 
   it('支持编辑、删除、刷新后持久化，并按原格式导出', async () => {
     const user = userEvent.setup()
     const firstRender = render(<App />)
-    await uploadSampleBook(firstRender.container)
 
-    await user.click(screen.getByRole('button', { name: '数据管理' }))
+    await user.click(await screen.findByRole('tab', { name: '管理' }))
+    await uploadSampleBook(firstRender.container)
+    await user.click(screen.getByRole('tab', { name: '管理' }))
+    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
+
     const manager = await screen.findByRole('dialog', { name: '数据管理' })
     await user.click(await within(manager).findByRole('button', { name: /张兵/ }))
 
@@ -149,14 +161,15 @@ describe('App', () => {
     firstRender.unmount()
 
     const secondRender = render(<App />)
-    expect(await screen.findByText(hasTextContent('3当前记录'))).toBeInTheDocument()
+    expect(await screen.findByText('开始查询')).toBeInTheDocument()
 
     const searchInput = screen.getByPlaceholderText('输入姓名、拼音、备注')
     await user.type(searchInput, '表叔')
     expect(await screen.findByText('张兵')).toBeInTheDocument()
 
     await user.clear(searchInput)
-    await user.click(screen.getByRole('button', { name: '数据管理' }))
+    await user.click(screen.getByRole('tab', { name: '管理' }))
+    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
     const secondManager = await screen.findByRole('dialog', { name: '数据管理' })
     await user.click(await within(secondManager).findByRole('button', { name: /罗洛/ }))
     await user.click(within(secondManager).getByRole('button', { name: '删除记录' }))
@@ -168,9 +181,10 @@ describe('App', () => {
     secondRender.unmount()
 
     render(<App />)
-    expect(await screen.findByText(hasTextContent('2当前记录'))).toBeInTheDocument()
+    expect(await screen.findByText('开始查询')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '数据管理' }))
+    await user.click(screen.getByRole('tab', { name: '管理' }))
+    await user.click(screen.getByRole('button', { name: '打开数据管理' }))
     await user.click(
       within(await screen.findByRole('dialog', { name: '数据管理' })).getByRole('button', {
         name: '导出最终礼簿',
@@ -205,6 +219,60 @@ describe('App', () => {
           ],
         },
       ],
+    })
+  })
+
+  it('名单字母索引只滚动名单容器', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    await user.click(await screen.findByRole('tab', { name: '管理' }))
+    await uploadSampleBook(container)
+    await user.click(screen.getByRole('tab', { name: '名单' }))
+    await screen.findByRole('heading', { name: 'Z' })
+
+    const directoryList = document.querySelector('.directory-list')
+    const targetSection = screen.getByRole('heading', { name: 'Z' }).parentElement
+    if (!(directoryList instanceof HTMLDivElement) || !(targetSection instanceof HTMLDivElement)) {
+      throw new Error('未找到名单滚动容器或目标分组')
+    }
+
+    const scrollToMock = vi.fn()
+    directoryList.scrollTo = scrollToMock
+    Object.defineProperty(directoryList, 'scrollTop', {
+      value: 48,
+      writable: true,
+    })
+
+    directoryList.getBoundingClientRect = vi.fn(() => ({
+      width: 320,
+      height: 520,
+      top: 120,
+      right: 320,
+      bottom: 640,
+      left: 0,
+      x: 0,
+      y: 120,
+      toJSON: () => ({}),
+    }))
+
+    targetSection.getBoundingClientRect = vi.fn(() => ({
+      width: 320,
+      height: 160,
+      top: 280,
+      right: 320,
+      bottom: 440,
+      left: 0,
+      x: 0,
+      y: 280,
+      toJSON: () => ({}),
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Z' }))
+
+    expect(scrollToMock).toHaveBeenCalledWith({
+      top: 208,
+      behavior: 'smooth',
     })
   })
 })
