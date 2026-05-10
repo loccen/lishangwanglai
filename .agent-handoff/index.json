@@ -1,14 +1,14 @@
 {
   "protocol_version": 1,
   "skill_revision": "1.0.1",
-  "generated_at": "2026-05-10T18:07:29+08:00",
+  "generated_at": "2026-05-10T18:26:12+08:00",
   "active_tasks": [
     {
       "task_id": "202605101805-pwa",
       "title": "礼尚往来 PWA 第一版实施",
-      "status": "active",
-      "updated_at": "2026-05-10T18:09:00+08:00",
-      "next_step": "补齐 package.json 和源码骨架，然后安装依赖并完成第一版 PWA 功能",
+      "status": "handoff-ready",
+      "updated_at": "2026-05-10T18:31:00+08:00",
+      "next_step": "在 iPhone Safari 与安卓 Chrome 真机上补安装、导入、搜索、离线刷新、导出 smoke，并把结果写入 evidence/verification.md",
       "manifest_path": "/Users/loccen/code/lishangwanglai/.agent-handoff/tasks/202605101805-pwa/manifest.json",
       "task_path": "/Users/loccen/code/lishangwanglai/.agent-handoff/tasks/202605101805-pwa",
       "bucket": "tasks"

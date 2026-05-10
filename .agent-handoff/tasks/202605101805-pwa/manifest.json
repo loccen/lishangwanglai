@@ -1,9 +1,9 @@
 {
   "task_id": "202605101805-pwa",
   "title": "礼尚往来 PWA 第一版实施",
-  "status": "active",
+  "status": "handoff-ready",
   "created_at": "2026-05-10T18:05:46+08:00",
-  "updated_at": "2026-05-10T18:09:00+08:00",
+  "updated_at": "2026-05-10T18:31:00+08:00",
   "owners": ["loccen"],
   "branch": "main",
   "worktree": "/Users/loccen/code/lishangwanglai",
@@ -13,16 +13,19 @@
     "原始照片",
     ".agent-handoff/tasks/202605101805-pwa/task.md"
   ],
-  "next_step": "补齐 package.json 和源码骨架，然后安装依赖并完成第一版 PWA 功能",
+  "next_step": "在 iPhone Safari 与安卓 Chrome 真机上补安装、导入、搜索、离线刷新、导出 smoke，并把结果写入 evidence/verification.md",
   "blockers": [
-    "尚未安装 npm 依赖，暂时无法运行构建和测试"
+    "当前环境没有直接可控的 iPhone / Android 真机，无法在本机会话里完成最终安装验收"
   ],
   "evidence_paths": [
     "AGENTS.md",
     ".agent-handoff/tasks/202605101805-pwa/task.md",
-    ".agent-handoff/tasks/202605101805-pwa/handoff.md"
+    ".agent-handoff/tasks/202605101805-pwa/handoff.md",
+    ".agent-handoff/tasks/202605101805-pwa/evidence/verification.md"
   ],
-  "related_commits": [],
+  "related_commits": [
+    "6ca8489"
+  ],
   "related_tasks": [],
   "supersedes": [],
   "protocol_version": 1,

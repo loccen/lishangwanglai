@@ -2,29 +2,30 @@
 
 ## 已验证基线
 
-- 当前仓库已初始化 Git，主分支为 `main`
-- `.agent-handoff` 基础文件已生成
-- 旧版 `review_server.py` 已移除，根目录正在切换到 Vite 工程结构
+- 提交 `6ca8489` 已包含当前 PWA 实现
+- `npm run lint`、`npm run test`、`npm run build` 已通过
+- Chrome 与 Safari 桌面浏览器都能在停掉预览服务后继续显示缓存页面
+- `dist/` 未带入 `礼金簿.json`
 
 ## 未完成
 
-- 写完正式 `package.json`、PWA 配置和 React 源码
-- 安装依赖并做骨架初始化提交
-- 完成本地数据、搜索、管理、导出、测试和浏览器验收
+- iPhone Safari 真机安装、独立启动、离线刷新、搜索 smoke
+- 安卓 Chrome 真机安装、独立启动、离线刷新、搜索 smoke
+- 空库通过文件选择器手工导入 `礼金簿.json` 的强证据
 
 ## 第一步该做什么
 
-- 先检查 `package.json`、`vite.config.ts`、`src/` 的当前内容，再写入正式 PWA 骨架和仓库 README
+- 先看 `evidence/verification.md`，然后在真机上按“安装 -> 启动 -> 导入 -> 搜索 -> 断网刷新 -> 导出”顺序补 smoke
 
 ## 先看哪些文件/命令
 
 - `AGENTS.md`
 - `.agent-handoff/ACTIVE.md`
 - `.agent-handoff/tasks/202605101805-pwa/task.md`
-- `package.json`
-- `礼金簿.json`
+- `.agent-handoff/tasks/202605101805-pwa/evidence/verification.md`
+- `README.md`
 
 ## 风险
 
-- 依赖安装需要网络权限
-- 如果把真实礼簿数据放进 `public/` 或源码常量，会直接违背本仓库约束
+- 真机安装 smoke 还没做完，不能把“桌面浏览器通过”当成最终移动端验收
+- 后续任何提交都不能把 `礼金簿.json`、`礼金簿.backup.json` 或 `原始照片/` 带进 Git

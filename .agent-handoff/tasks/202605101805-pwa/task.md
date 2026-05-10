@@ -40,13 +40,14 @@
 - 编辑、删除、导出后刷新页面，本地状态保持正确
 - 构建产物不包含 `礼金簿.json` 原始样本
 - 首次访问成功后，断网刷新仍可打开应用壳并查询本地数据
+- iPhone Safari 与安卓 Chrome 真机安装和离线 smoke 需要单独补做
 
 ## 当前状态
 
-- 已完成：创建 `.agent-handoff/` 任务 bundle；初始化 Git 仓库；用 Vite React TS 模板替换旧 `index.html`，旧服务脚本已移除。
-- 未完成：仓库规则文件、PWA 配置、数据层、页面实现、测试、浏览器验收、提交。
-- 阻塞：依赖尚未安装，需要在写完 `package.json` 后拉取 npm 依赖。
+- 已完成：创建 `.agent-handoff/` 任务 bundle；初始化 Git；实现 Vite React TypeScript PWA、IndexedDB、导入导出、搜索、数据管理；提交 `6ca8489`；`lint`、`test`、`build` 通过；Chrome/Safari 桌面浏览器和离线刷新已验证。
+- 未完成：iPhone Safari 与安卓 Chrome 真机安装、独立启动、断网刷新、搜索的最终 smoke；空库通过文件选择器手工导入样本的强证据。
+- 阻塞：当前环境没有直接可控的 iPhone / Android 真机，无法在本机会话里完成最终安装验收。
 
 ## 下一步
 
-- 补齐 `package.json` 和源码骨架，然后安装依赖并完成第一版 PWA 功能
+- 在真机上补做安装和离线 smoke，并把结果追加到 `evidence/verification.md`
