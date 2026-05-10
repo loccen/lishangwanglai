@@ -449,11 +449,23 @@
   position: sticky;
   top: 0;
   margin: 0;
-  padding: 0.35rem 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.2rem 0.55rem 0.2rem 0;
   background: rgba(255, 251, 245, 0.96);
   color: #8a4b33;
   font-size: 1rem;
   font-weight: 800;
+}
+
+.directory-section__title::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.4rem 0 -0.6rem;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(255, 251, 245, 0.98), rgba(255, 251, 245, 0.92));
 }
 
 .directory-section__items {
