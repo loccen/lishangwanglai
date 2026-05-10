@@ -1,0 +1,31 @@
+{
+  "task_id": "202605101805-pwa",
+  "title": "礼尚往来 PWA 第一版实施",
+  "status": "active",
+  "created_at": "2026-05-10T18:05:46+08:00",
+  "updated_at": "2026-05-10T18:09:00+08:00",
+  "owners": ["loccen"],
+  "branch": "main",
+  "worktree": "/Users/loccen/code/lishangwanglai",
+  "truth_sources": [
+    "AGENTS.md",
+    "礼金簿.json",
+    "原始照片",
+    ".agent-handoff/tasks/202605101805-pwa/task.md"
+  ],
+  "next_step": "补齐 package.json 和源码骨架，然后安装依赖并完成第一版 PWA 功能",
+  "blockers": [
+    "尚未安装 npm 依赖，暂时无法运行构建和测试"
+  ],
+  "evidence_paths": [
+    "AGENTS.md",
+    ".agent-handoff/tasks/202605101805-pwa/task.md",
+    ".agent-handoff/tasks/202605101805-pwa/handoff.md"
+  ],
+  "related_commits": [],
+  "related_tasks": [],
+  "supersedes": [],
+  "protocol_version": 1,
+  "skill_revision": "1.0.1",
+  "integrations": {}
+}
