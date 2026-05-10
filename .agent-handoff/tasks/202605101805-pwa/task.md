@@ -2,8 +2,8 @@
 
 - Task ID: `202605101805-pwa`
 - Created At: `2026-05-10T18:05:46+08:00`
-- Updated At: `2026-05-10T18:05:46+08:00`
-- Status: `active`
+- Updated At: `2026-05-10T18:45:54+08:00`
+- Status: `handoff-ready`
 
 ## 目标
 
@@ -44,9 +44,9 @@
 
 ## 当前状态
 
-- 已完成：创建 `.agent-handoff/` 任务 bundle；初始化 Git；实现 Vite React TypeScript PWA、IndexedDB、导入导出、搜索、数据管理；提交 `6ca8489`；`lint`、`test`、`build` 通过；Chrome/Safari 桌面浏览器和离线刷新已验证。
-- 未完成：iPhone Safari 与安卓 Chrome 真机安装、独立启动、断网刷新、搜索的最终 smoke；空库通过文件选择器手工导入样本的强证据。
-- 阻塞：当前环境没有直接可控的 iPhone / Android 真机，无法在本机会话里完成最终安装验收。
+- 已完成：创建 `.agent-handoff/` 任务 bundle；初始化 Git；实现 Vite React TypeScript PWA、IndexedDB、导入导出、搜索、数据管理；提交 `6ca8489`、`1b7d3d5`；新增 `App.test.tsx` 后 `lint`、`test`、`build` 仍通过；Chrome 桌面安装、iOS Simulator Safari、Android 模拟器 Chrome 与离线壳都已验证。
+- 未完成：iPhone Safari 与安卓 Chrome 真机安装、独立启动、断网刷新、搜索的最终 smoke；空库通过浏览器文件选择器手工导入样本的强证据。
+- 阻塞：当前环境虽可用桌面浏览器和模拟器推进验证，但仍没有直接可控的真机，无法在本机会话里完成最终安装验收。
 
 ## 下一步
 
