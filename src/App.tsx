@@ -104,6 +104,7 @@ function App() {
   const [searchEditForm, setSearchEditForm] = useState<RecordFormState>(emptyForm)
   const [manageEditId, setManageEditId] = useState<string | null>(null)
   const [manageEditForm, setManageEditForm] = useState<RecordFormState>(emptyForm)
+  const [currentDirectoryLetter, setCurrentDirectoryLetter] = useState<DirectoryLetter | null>(null)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const directoryListRef = useRef<HTMLDivElement | null>(null)
   const directorySectionRefs = useRef<Partial<Record<DirectoryLetter, HTMLDivElement | null>>>({})
@@ -168,6 +169,12 @@ function App() {
   const searchResults = showSearchResults ? searchGiftRecords(records, deferredQuery, effectiveOnlyPending) : []
   const directorySections = buildDirectorySections(records, effectiveOnlyPending)
   const directoryLettersAvailable = new Set(directorySections.map((section) => section.letter))
+  const effectiveCurrentDirectoryLetter =
+    deferredQuery.trim().length > 0 || directorySections.length === 0
+      ? null
+      : currentDirectoryLetter && directoryLettersAvailable.has(currentDirectoryLetter)
+        ? currentDirectoryLetter
+        : directorySections[0]?.letter ?? null
   const manageVisibleRecords = records.filter((record) => {
     if (managePageFilter === 'all') {
       return true
@@ -385,6 +392,29 @@ function App() {
       top,
       behavior: 'smooth',
     })
+    setCurrentDirectoryLetter(letter)
+  }
+
+  const syncCurrentDirectoryLetter = () => {
+    const container = directoryListRef.current
+    if (!container || directorySections.length === 0) {
+      setCurrentDirectoryLetter(null)
+      return
+    }
+
+    const marker = container.scrollTop + 1
+    let nextLetter = directorySections[0]?.letter ?? null
+
+    for (const section of directorySections) {
+      const node = directorySectionRefs.current[section.letter]
+      if (node && node.offsetTop <= marker) {
+        nextLetter = section.letter
+      } else {
+        break
+      }
+    }
+
+    setCurrentDirectoryLetter(nextLetter)
   }
 
   const renderRecordCard = (
@@ -635,41 +665,50 @@ function App() {
                   ) : null}
 
                   <div className="directory-shell directory-shell--merged">
-                    <div ref={directoryListRef} className="directory-list">
-                      {directorySections.map((section) => (
-                        <div
-                          key={section.letter}
-                          ref={(node) => {
-                            directorySectionRefs.current[section.letter] = node
-                          }}
-                          className="directory-section"
-                        >
-                          <h3 className="directory-section__title">{section.letter}</h3>
-                          <div className="directory-section__items">
-                            {section.records.map((record) =>
-                              effectiveOnlyPending && record.reviewPending ? (
-                                renderRecordCard(record, { context: 'search' })
-                              ) : (
-                                <article key={record.id} className="directory-item">
-                                  <div className="directory-item__top">
-                                    <div className="directory-item__main">
-                                      <strong>{record.name}</strong>
-                                      <span>{record.note || '暂无备注'}</span>
+                    <div className="directory-column">
+                      <div className="directory-sticky-title">
+                        {effectiveCurrentDirectoryLetter ?? ''}
+                      </div>
+                      <div
+                        ref={directoryListRef}
+                        className="directory-list"
+                        onScroll={syncCurrentDirectoryLetter}
+                      >
+                        {directorySections.map((section) => (
+                          <div
+                            key={section.letter}
+                            ref={(node) => {
+                              directorySectionRefs.current[section.letter] = node
+                            }}
+                            className="directory-section"
+                          >
+                            <h3 className="directory-section__title">{section.letter}</h3>
+                            <div className="directory-section__items">
+                              {section.records.map((record) =>
+                                effectiveOnlyPending && record.reviewPending ? (
+                                  renderRecordCard(record, { context: 'search' })
+                                ) : (
+                                  <article key={record.id} className="directory-item">
+                                    <div className="directory-item__top">
+                                      <div className="directory-item__main">
+                                        <strong>{record.name}</strong>
+                                        <span>{record.note || '暂无备注'}</span>
+                                      </div>
+                                      <div className="directory-item__side">
+                                        <span>{formatAmount(record.amount)}</span>
+                                        <small>
+                                          第 {record.sourcePage} 页，第 {record.sourceIndex} 条
+                                        </small>
+                                        {record.reviewPending ? <em>待核实</em> : null}
+                                      </div>
                                     </div>
-                                    <div className="directory-item__side">
-                                      <span>{formatAmount(record.amount)}</span>
-                                      <small>
-                                        第 {record.sourcePage} 页，第 {record.sourceIndex} 条
-                                      </small>
-                                      {record.reviewPending ? <em>待核实</em> : null}
-                                    </div>
-                                  </div>
-                                </article>
-                              ),
-                            )}
+                                  </article>
+                                ),
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
 
                     <div className="directory-index" aria-label="字母索引">
