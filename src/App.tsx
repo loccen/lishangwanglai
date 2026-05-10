@@ -28,6 +28,12 @@ interface RecordFormState {
   note: string
 }
 
+const feedbackDurationByTone: Record<FeedbackTone, number> = {
+  neutral: 2200,
+  success: 2200,
+  error: 3600,
+}
+
 const emptyForm = (): RecordFormState => ({
   name: '',
   amount: '',
@@ -137,6 +143,20 @@ function App() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!feedback) {
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setFeedback(null)
+    }, feedbackDurationByTone[feedback.tone])
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [feedback])
 
   const pendingCount = records.filter((record) => record.reviewPending).length
   const hasPendingRecords = pendingCount > 0
@@ -536,7 +556,7 @@ function App() {
         {activeView === 'search' ? (
           <section
             id="panel-search"
-            className="panel"
+            className="panel panel--search"
             role="tabpanel"
             aria-labelledby="tab-search"
           >

@@ -290,4 +290,21 @@ describe('App', () => {
       behavior: 'smooth',
     })
   })
+
+  it('顶部反馈会自动消失', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    await user.click(await screen.findByRole('tab', { name: '管理' }))
+    await uploadSampleBook(container)
+
+    expect(await screen.findByText('已导入 3 条记录，现在可以查询和浏览名单。')).toBeInTheDocument()
+
+    await waitFor(
+      () => {
+        expect(screen.queryByText('已导入 3 条记录，现在可以查询和浏览名单。')).not.toBeInTheDocument()
+      },
+      { timeout: 3000 },
+    )
+  })
 })
