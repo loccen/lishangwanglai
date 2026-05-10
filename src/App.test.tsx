@@ -148,7 +148,7 @@ describe('App', () => {
     await uploadSampleBook(container)
     await user.click(screen.getByRole('tab', { name: '管理' }))
 
-    await user.click(screen.getByRole('button', { name: '进入数据管理' }))
+    await user.click(screen.getByRole('button', { name: '数据管理' }))
     expect(screen.queryByRole('dialog', { name: '数据管理' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '导出' })).toBeInTheDocument()
@@ -235,7 +235,7 @@ describe('App', () => {
     expect(exportedBook.pages[1]?.entries[0]?.needsReview).toBeUndefined()
 
     await user.click(screen.getByRole('button', { name: '返回' }))
-    expect(await screen.findByRole('button', { name: '进入数据管理' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '数据管理' })).toBeInTheDocument()
   })
 
   it('名单字母索引只滚动名单容器', async () => {

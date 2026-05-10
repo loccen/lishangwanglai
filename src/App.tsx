@@ -85,10 +85,6 @@ function recordToForm(record: GiftRecord): RecordFormState {
   }
 }
 
-function summarizeTotalAmount(records: GiftRecord[]): number {
-  return records.reduce((total, record) => total + (record.amount ?? 0), 0)
-}
-
 function App() {
   const [records, setRecords] = useState<GiftRecord[]>([])
   const [pageNumbers, setPageNumbers] = useState<number[]>([])
@@ -161,7 +157,6 @@ function App() {
 
   const pendingCount = records.filter((record) => record.reviewPending).length
   const hasPendingRecords = pendingCount > 0
-  const totalAmount = summarizeTotalAmount(records)
   const emptyState = !loading && records.length === 0
   const showPendingToggle = hasPendingRecords && !emptyState
   const showSearchResults = deferredQuery.trim().length > 0 || onlyPending
@@ -745,7 +740,6 @@ function App() {
                 <div className="panel__header">
                   <div>
                     <h2>管理</h2>
-                    <p>重新导入 JSON，或者进入数据管理逐页检查与导出。</p>
                   </div>
                 </div>
 
@@ -753,31 +747,18 @@ function App() {
 
                 {!loading ? (
                   <div className="tool-grid">
-                    <article className="tool-card tool-card--primary">
-                      <h3>{records.length > 0 ? '重新导入礼簿' : '导入礼簿'}</h3>
-                      <p>
-                        {records.length > 0
-                          ? '重新导入会覆盖当前设备已有数据，请确认手里的 JSON 已经是最新版本。'
-                          : '首次使用先导入礼金簿 JSON，导入后就可以在首页直接查询。'}
-                      </p>
+                    <div className="manage-quick-actions">
                       <button type="button" className="button button--primary" onClick={handleImportClick}>
                         {records.length > 0 ? '重新导入' : '现在导入'}
                       </button>
-                    </article>
-
-                    {!emptyState ? (
-                      <article className="tool-card">
-                        <h3>数据管理</h3>
-                        <p>逐页检查记录，直接编辑姓名、金额、备注，并标记待核实或确认。</p>
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => handleManageOpenDetail()}
-                        >
-                          进入数据管理
-                        </button>
-                      </article>
-                    ) : null}
+                      <button
+                        type="button"
+                        className="button"
+                        onClick={() => handleManageOpenDetail()}
+                      >
+                        数据管理
+                      </button>
+                    </div>
 
                     <article className="tool-card tool-card--stats">
                       <h3>当前数据</h3>
@@ -793,10 +774,6 @@ function App() {
                         <div>
                           <strong>{pageNumbers.length}</strong>
                           <span>页数</span>
-                        </div>
-                        <div>
-                          <strong>{formatAmount(totalAmount)}</strong>
-                          <span>金额合计</span>
                         </div>
                       </div>
                       <p className="tool-card__foot">最近导入：{formatDateTime(importedAt)}</p>
